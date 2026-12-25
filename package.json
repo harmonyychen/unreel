@@ -1,0 +1,11 @@
+{
+  "name": "unreel",
+  "version": "0.2.2",
+  "private": true,
+  "scripts": {
+    "test": "node tests/test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}
