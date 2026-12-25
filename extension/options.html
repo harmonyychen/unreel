@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="options.css">
   <script defer src="timers.js"></script>
+  <script defer src="breaks.js"></script>
   <script defer src="options.js"></script>
 </head>
 <body>
@@ -16,7 +17,7 @@
     <span>Unreel</span>
   </header>
   <h1>Break timers</h1>
-  <p class="intro">Choose a duration, wait 10 seconds, then click <strong>Start break</strong>.</p>
+  <p class="intro">Choose up to 5 minutes, wait 10 seconds, then click <strong>Start break</strong>.</p>
   <main>
     <section id="instagram" aria-labelledby="ig-label">
       <h2 id="ig-label">
@@ -36,7 +37,7 @@
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
       <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
     </svg>
-    Blocking resumes automatically, even if you close this tab.
+    Each site has its own 30-minute daily limit and a 30-minute cooldown after every break.
   </footer>
 
   <template id="controls">
@@ -47,20 +48,20 @@
       </svg>
       <span>Blocked</span>
     </div>
+    <span class="allowance"></span>
     <div class="time">
       <output aria-live="off">0</output>
       <span class="unit">min</span>
     </div>
     <div class="scale">
-      <input type="range" min="0" max="30" step="1" value="0">
+      <input type="range" min="0" max="5" step="1" value="0" disabled>
       <div class="track" hidden><div></div></div>
-      <div class="ticks" aria-hidden="true">
-        <span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span>
-      </div>
+      <div class="ticks" aria-hidden="true"></div>
     </div>
     <button data-action="start" disabled>Start break</button>
     <button data-action="stop" hidden>Block now</button>
     <span class="notice" role="status"></span>
+    <div class="restriction" hidden></div>
   </template>
 </body>
 </html>

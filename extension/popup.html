@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="popup.css">
   <script defer src="timers.js"></script>
+  <script defer src="breaks.js"></script>
   <script defer src="popup.js"></script>
 </head>
 <body>
@@ -32,8 +33,10 @@
       </svg>
       <span>Blocked</span>
     </div>
+    <span class="allowance"></span>
     <output aria-live="off" hidden></output>
     <button data-action="stop" hidden>Block now</button>
+    <div class="restriction" hidden></div>
   </template>
 </body>
 </html>

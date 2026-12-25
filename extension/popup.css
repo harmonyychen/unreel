@@ -5,3 +5,5 @@ main { gap: 10px; }
 section { row-gap: 14px; }
 output { font-size: 19px; font-weight: 570; letter-spacing: -0.6px; }
 footer { text-align: center; font-size: 12px; margin-top: 15px; }
+
+.allowance { margin-top: -7px; }

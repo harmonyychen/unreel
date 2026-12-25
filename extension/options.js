@@ -1,8 +1,8 @@
 'use strict';
 
 const waitMs = 10_000;
+const { maxMinutes, minute, dailyMs } = UnreelTimers;
 const template = document.querySelector('#controls');
-const error = document.querySelector('#error');
 
 for (const section of document.querySelectorAll('section')) {
   section.append(template.content.cloneNode(true));
@@ -13,20 +13,22 @@ for (const section of document.querySelectorAll('section')) {
   const stop = section.querySelector('[data-action="stop"]');
   const output = section.querySelector('output');
   const unit = section.querySelector('.unit');
-  const state = section.querySelector('.state span');
   const notice = section.querySelector('.notice');
   const track = section.querySelector('.track');
-  let selected = 0;
-  let readyAt = 0;
-  let countdown, ticker;
+  const ticks = section.querySelector('.ticks');
+  let available, mode, selected = 0, readyAt = 0, countdown;
 
-  range.disabled = true;
-  range.max = UnreelTimers.maxMinutes;
   range.setAttribute('aria-label', name + ' break length');
-  stop.setAttribute('aria-label', 'Block ' + name + ' now');
 
-  // Only this Options tab remembers a pending choice. Reaching zero on the
-  // countdown enables the button without granting access or writing to storage.
+  // If a previous break ended early, the last tick may be a partial minute.
+  function duration(value) {
+    return Math.min(value * minute, available);
+  }
+
+  function display(ms) {
+    return ms % minute ? Breaks.clock(ms) : String(ms / minute);
+  }
+
   function showWait() {
     const remaining = Math.max(0, readyAt - performance.now());
     start.disabled = !selected || remaining > 0;
@@ -38,83 +40,75 @@ for (const section of document.querySelectorAll('section')) {
 
   function select() {
     clearTimeout(countdown);
-    selected = range.valueAsNumber;
+    selected = range.disabled ? 0 : duration(range.valueAsNumber);
     readyAt = selected ? performance.now() + waitMs : 0;
-    range.style.setProperty('--fill', (100 * selected / UnreelTimers.maxMinutes) + '%');
-    range.setAttribute('aria-valuetext', selected + (selected === 1 ? ' minute' : ' minutes'));
-    output.value = selected;
+    range.style.setProperty('--fill', (100 * range.valueAsNumber / range.max) + '%');
+    const value = display(selected);
+    range.setAttribute('aria-valuetext', selected % minute ? value : value + (selected === minute ? ' minute' : ' minutes'));
+    output.value = value;
+    unit.textContent = selected % minute ? '' : 'min';
     showWait();
   }
 
-  function render(until) {
-    const running = until > Date.now();
-    const moveFocus = section.contains(document.activeElement);
-    clearInterval(ticker);
-    clearTimeout(countdown);
-    section.classList.toggle('running', running);
-    range.hidden = range.disabled = start.hidden = running;
-    track.hidden = stop.hidden = !running;
-    unit.textContent = running ? 'left' : 'min';
-    if (running) {
-      selected = readyAt = 0;
-      start.disabled = true;
-      notice.textContent = '';
-      const end = new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      state.textContent = 'Ends at ' + end;
-      const tick = () => {
-        output.value = UnreelTimers.clock(until);
-        const fraction = Math.max(0, until - Date.now()) / (60_000 * UnreelTimers.maxMinutes);
-        track.firstElementChild.style.transform = 'scaleX(' + fraction + ')';
-      };
-      tick();
-      ticker = setInterval(tick, 1000);
-    } else {
-      state.textContent = 'Blocked';
+  function render(state, record, now) {
+    const { active, cooldownUntil, remaining } = state;
+    const next = active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
+    const limit = next === 'ready' ? Math.min(maxMinutes * minute, remaining) : maxMinutes * minute;
+    // Refresh countdowns without cancelling an unchanged selection on focus.
+    if (mode !== next || available !== limit) {
+      mode = next;
+      available = limit;
+      const moveFocus = section.contains(document.activeElement);
+      section.classList.toggle('locked', mode === 'locked');
+      range.disabled = mode !== 'ready';
+      start.hidden = mode !== 'ready';
+      range.hidden = active;
+      track.hidden = !active;
+      range.max = Math.ceil(available / minute);
       range.value = 0;
+      ticks.replaceChildren();
+      for (let i = 0; i <= range.max; i++) {
+        const tick = document.createElement('span');
+        tick.dataset.value = i;
+        tick.textContent = display(duration(i));
+        ticks.append(tick);
+      }
       select();
+      if (moveFocus) (active ? stop : range).focus();
     }
-    if (moveFocus) (running ? stop : range).focus();
+    if (active) {
+      output.value = Breaks.clock(record.end - now);
+      unit.textContent = 'left';
+      track.firstElementChild.style.transform = 'scaleX(' + (record.end - now) / (maxMinutes * minute) + ')';
+    }
   }
 
   range.addEventListener('input', select);
-  section.querySelector('.ticks').addEventListener('click', event => {
+  ticks.addEventListener('click', event => {
     if (range.disabled || !event.target.matches('span')) return;
-    if (range.value !== event.target.textContent) {
-      range.value = event.target.textContent;
+    if (range.value !== event.target.dataset.value) {
+      range.value = event.target.dataset.value;
       select();
     }
     range.focus();
   });
 
   start.addEventListener('click', async () => {
-    if (!readyAt || performance.now() < readyAt || selected !== range.valueAsNumber || range.disabled) return;
-    error.hidden = true;
+    if (range.disabled || !readyAt || performance.now() < readyAt || selected !== duration(range.valueAsNumber)) return;
     start.disabled = range.disabled = true;
-    try {
-      // Two Options tabs can finish their waits at once. Never overwrite a live break.
-      const key = site + 'Until';
-      await navigator.locks.request(key, async () => {
-        const current = (await chrome.storage.local.get(key))[key];
-        const now = Date.now();
-        if (UnreelTimers.isActive(current, now)) return;
-        if (Number.isInteger(selected) && selected > 0 && selected <= UnreelTimers.maxMinutes) {
-          await chrome.storage.local.set({ [key]: now + selected * 60_000 });
-        }
-      });
-    } catch {
-      error.hidden = false;
-      if (!range.hidden) range.disabled = start.disabled = false;
+    const saved = await Breaks.update(site, (record, state, now) => {
+      if (state.active || state.cooldownUntil || !selected || selected > state.remaining ||
+          !Number.isSafeInteger(selected) || selected > maxMinutes * minute) return;
+      return { site, start: now, end: now + selected, spent: dailyMs - state.remaining };
+    });
+    if (!saved) {
+      await refresh();
+      if (mode === 'ready') {
+        range.disabled = false;
+        showWait();
+      }
     }
   });
 
-  stop.addEventListener('click', async () => {
-    error.hidden = true;
-    try {
-      await UnreelTimers.stop(site);
-    } catch {
-      error.hidden = false;
-    }
-  });
-
-  UnreelTimers.watch(site, render);
+  const refresh = Breaks.watch(section, render);
 }

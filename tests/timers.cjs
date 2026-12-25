@@ -26,8 +26,35 @@ module.exports = async ({
   };
   const slider = (site, tab = options) => tab.locator('#' + site + ' input[type="range"]');
   const button = (site, action, tab = options) => tab.locator(`#${site} button[data-action="${action}"]`);
-  const deadline = (site) =>
-    options.evaluate(async (key) => (await chrome.storage.local.get(key))[key], site + 'Until');
+  const minute = 60_000;
+  const cooldown = 30 * minute;
+  const sites = ['instagram', 'linkedin'];
+  const cooling = /Cooldown ends in (30:00|29:\d{2})/i;
+  const record = (site) =>
+    options.evaluate(async (key) => (await chrome.storage.local.get(key))[key], site + 'Break');
+  const seed = (value) =>
+    options.evaluate((entry) => chrome.storage.local.set({ [entry.site + 'Break']: entry }), value);
+  const restricted = async (site, pattern) => {
+    for (const tab of [options, popup]) {
+      const section = tab.locator('#' + site);
+      await section.locator('.restriction').filter({ hasText: pattern }).waitFor({ state: 'visible' });
+      check(await section.locator('.allowance').isVisible(), site + ' shows its daily allowance');
+    }
+    check(
+      (await slider(site).isDisabled()) && (await button(site, 'start').isDisabled()),
+      site + ' cannot start a break while restricted'
+    );
+  };
+  // Shift only the previous timestamps. Let the final second of the cooldown expire normally.
+  const finishCooldown = async (ended) => {
+    const { site } = ended;
+    const end = Date.now() - cooldown + 1300;
+    await seed({ ...ended, start: end - (ended.end - ended.start), end });
+    await delay(100);
+    check(await slider(site).isDisabled(), site + ' cannot start during a partial cooldown');
+    await options.waitForSelector('#' + site + ' input[type="range"]:enabled', { timeout: 4000 });
+    check(Date.now() >= end + cooldown, site + ' cooldown lasts 30 minutes after the actual end');
+  };
   const checkToolbar = async (state) => {
     const editors = popup.locator(
       'input, select, textarea, [contenteditable="true"], [role="slider"], .ticks, a[href], ' +
@@ -49,7 +76,9 @@ module.exports = async ({
     }
   };
   const start = async (site, changeDuration = false) => {
-    const minutes = site === 'instagram' ? 1 : 30;
+    const minutes = site === 'instagram' ? 1 : 5;
+    const other = site === 'instagram' ? 'linkedin' : 'instagram';
+    const previous = await record(site);
     await slider(site).press('Home');
     if (changeDuration) {
       await slider(site).press('ArrowRight');
@@ -68,31 +97,65 @@ module.exports = async ({
       Date.now() - selectedAt >= 10000,
       site + ' waits ten seconds after ' + (changeDuration ? 'changing' : 'selecting') + ' the duration'
     );
-    check(!((await deadline(site)) > Date.now()), site + ' still requires a click after the wait');
+    const waiting = await record(site);
+    check(waiting?.end === previous?.end, site + ' still requires a click after the wait');
+    if (!previous && site === 'instagram') {
+      check(
+        (await slider(other).inputValue()) === '0' && (await button(other, 'start').isDisabled()),
+        'selecting zero cancels the previous wait even after ten seconds'
+      );
+    }
     const before = Date.now();
     await button(site, 'start').click();
     await checkActive(site, options);
     await checkActive(site, popup);
     if (otherOptions) await checkActive(site, otherOptions);
-    const until = await deadline(site);
-    const started = until - minutes * 60000;
-    check(started >= before - 1000 && started <= Date.now() + 1000, site + ' stores a deadline', until);
-    return until;
+    const active = await record(site);
+    check(
+      active.site === site &&
+        active.start >= before &&
+        active.start <= Date.now() &&
+        active.end - active.start === minutes * minute,
+      site + ' stores its start and deadline',
+      active
+    );
+    const midnight = new Date(active.start).setHours(0, 0, 0, 0);
+    const carried = previous
+      ? (previous.start >= midnight ? previous.spent : 0) +
+        Math.max(0, previous.end - Math.max(previous.start, midnight))
+      : 0;
+    check(active.spent === carried, site + ' carries forward only the time already used today', active);
+    return active;
   };
-  const stop = async (site, source) => {
+  const stop = async (active, source) => {
+    const { site } = active;
+    const before = Date.now();
     await button(site, 'stop', source).click();
     await button(site, 'stop', popup).waitFor({ state: 'hidden' });
     for (const tab of [options, otherOptions]) {
-      await slider(site, tab).waitFor({ state: 'visible' });
+      await tab.locator('#' + site + ' .restriction').waitFor({ state: 'visible' });
       check(
         (await slider(site, tab).inputValue()) === '0' &&
+          (await slider(site, tab).isDisabled()) &&
           (await button(site, 'start', tab).isDisabled()) &&
           (await button(site, 'stop', tab).isHidden()),
         site + ' resets to zero in ' + (tab === options ? 'Options' : 'the second Options tab')
       );
     }
-    check(!((await deadline(site)) > Date.now()), site + ' ends the break early');
+    const ended = await record(site);
+    check(
+      ended.site === site &&
+        ended.start === active.start &&
+        ended.spent === active.spent &&
+        ended.end >= before &&
+        ended.end <= Date.now() &&
+        ended.end < active.end,
+      site + ' early stop retains elapsed time and refunds the unused interval',
+      ended
+    );
     await checkToolbar('after stopping ' + site);
+    await restricted(site, cooling);
+    return ended;
   };
   const feeds = async (instagramOpen, linkedinOpen) => {
     for (const [tab, id, open] of [
@@ -124,37 +187,38 @@ module.exports = async ({
     popup = await openPage(popupURL);
     await feeds(false, false);
     await checkToolbar('while blocked');
-    for (const site of ['instagram', 'linkedin']) {
+    for (const site of sites) {
+      for (const tab of [popup, options]) {
+        const allowance = tab.locator('#' + site + ' .allowance');
+        await allowance.filter({ hasText: /30/ }).waitFor({ state: 'visible' });
+      }
       const bounds = await slider(site).evaluate((el) => [el.min, el.max, el.step || '1', el.value]);
-      check(bounds.join(',') === '0,30,1,0', site + ' starts at zero with one-minute steps', bounds);
+      check(bounds.join(',') === '0,5,1,0', site + ' starts at zero with one-minute steps', bounds);
       check(await button(site, 'start').isDisabled(), site + ' rejects zero minutes');
       check(await button(site, 'stop').isHidden(), site + ' initially has no break to end');
       check(await button(site, 'stop', popup).isHidden(), site + ' toolbar starts blocked');
     }
 
-    await options.locator('#instagram .ticks').getByText('15', { exact: true }).click();
-    check((await slider('instagram').inputValue()) === '15', 'clicking a scale label selects its duration');
+    await options.locator('#instagram .ticks').getByText('3', { exact: true }).click();
+    check((await slider('instagram').inputValue()) === '3', 'clicking a scale label selects its duration');
     check(await button('instagram', 'start').isDisabled(), 'quick picks also require a wait');
-    check(!(await deadline('instagram')), 'choosing minutes does not start a break');
+    check(!(await record('instagram')), 'choosing minutes does not start a break');
     await feeds(false, false);
     await options.reload();
     check(
       (await slider('instagram').inputValue()) === '0' && (await button('instagram', 'start').isDisabled()),
       'reloading Options forgets a pending selection'
     );
-    await options.locator('#instagram .ticks').getByText('15', { exact: true }).click();
+    await options.locator('#instagram .ticks').getByText('3', { exact: true }).click();
     await options.locator('#instagram .ticks').getByText('0', { exact: true }).click();
     check(await button('instagram', 'start').isDisabled(), 'selecting zero leaves blocking on');
     await slider('linkedin').press('End');
     await slider('linkedin').press('Home');
 
-    const igUntil = await start('instagram');
+    const instagram = await start('instagram');
     await feeds(true, false);
-    check(
-      (await button('linkedin', 'start').isDisabled()) && !(await deadline('linkedin')),
-      'selecting zero cancels the previous wait even after ten seconds'
-    );
-    const liUntil = await start('linkedin', true);
+    check(await slider('linkedin').isEnabled(), 'Instagram break leaves LinkedIn available');
+    const linkedin = await start('linkedin', true);
     await feeds(true, true);
     await checkToolbar('during active breaks');
     await linkedIn.goto('https://www.linkedin.com/feed/network/');
@@ -170,68 +234,108 @@ module.exports = async ({
     otherOptions = await openPage(optionsURL);
     popup = await openPage(popupURL);
     for (const tab of [options, otherOptions, popup]) {
-      await checkActive('instagram', tab);
-      await checkActive('linkedin', tab);
+      for (const site of sites) await checkActive(site, tab);
     }
-    check((await deadline('instagram')) === igUntil, 'reopening keeps the Instagram deadline');
-    check((await deadline('linkedin')) === liUntil, 'reopening keeps the LinkedIn deadline');
+    check((await record('instagram')).end === instagram.end, 'reopening keeps the Instagram deadline');
+    check((await record('linkedin')).end === linkedin.end, 'reopening keeps the LinkedIn deadline');
     check(
       reel.url() === permalink && (await reel.locator('#normal').isVisible()),
       'fresh Reel opens on break'
     );
 
-    await stop('instagram', popup);
+    const stopped = await stop(instagram, popup);
     await feeds(false, true);
-    check((await deadline('linkedin')) === liUntil, 'toolbar stop preserves the LinkedIn deadline');
+    await options.reload();
+    await popup.reload();
+    await restricted('instagram', cooling);
+    check((await record('instagram')).end === stopped.end, 'cooldown persists after reloading both views');
+    check((await record('linkedin')).end === linkedin.end, 'toolbar stop preserves the LinkedIn deadline');
+    await finishCooldown(stopped);
+    await otherOptions.waitForSelector('#instagram input[type="range"]:enabled', { timeout: 4000 });
     await slider('instagram', otherOptions).press('End');
     check(
       (await slider('instagram').inputValue()) === '0',
       'unsaved duration stays local to one Options tab'
     );
     const restarted = await start('instagram');
-    await stop('linkedin', options);
+    const ended = await stop(linkedin, options);
     await feeds(true, false);
-    check((await deadline('instagram')) === restarted, 'Options stop preserves the Instagram deadline');
-    await start('linkedin');
+    check(
+      (await record('instagram')).end === restarted.end,
+      'Options stop preserves the Instagram deadline'
+    );
+    await finishCooldown(ended);
+    const linkedinAgain = await start('linkedin');
     await feeds(true, true);
 
-    // Close every extension page. Open content tabs must enforce expiry themselves.
+    // Move both real breaks near their deadlines. No extension UI is open at expiry.
     await reel.goto(permalink);
     await popup.close();
     await otherOptions.close();
-    await options.evaluate(() => {
-      const until = Date.now() + 1200;
-      return chrome.storage.local.set({ instagramUntil: until, linkedinUntil: until });
-    });
+    const end = Date.now() + 1800;
+    const records = [restarted, linkedinAgain].map((active) => ({
+      ...active,
+      start: end - (active.end - active.start),
+      end,
+    }));
+    for (const entry of records) await seed(entry);
     await options.close();
     await delay(100);
     await feeds(true, true);
     check(reel.url() === permalink, 'Reel stays open until the deadline');
     await feeds(false, false);
+    check(Date.now() >= end, 'both breaks last until the deadline');
+    options = await openPage(optionsURL);
+    popup = await openPage(popupURL);
+    for (const entry of records) {
+      const expired = await record(entry.site);
+      check(
+        expired.start === entry.start && expired.end === entry.end && expired.spent === entry.spent,
+        entry.site + ' natural expiry keeps the full break for daily accounting'
+      );
+      await restricted(entry.site, cooling);
+    }
     await reel.waitForURL(base + '/', { timeout: 4000 }).catch(() => {});
     check(reel.url() === base + '/', 'expiry closes an open Reel without the popup', reel.url());
     await route('/reels/');
     await home('expiry blocks in-page navigation to Reels');
     await go(permalink);
     await home('expiry blocks a fresh direct Reel URL');
-    options = await openPage(optionsURL);
-    popup = await openPage(popupURL);
     await checkToolbar('after expiry');
-    for (const site of ['instagram', 'linkedin']) {
+    for (const site of sites) {
       check(await button(site, 'stop').isHidden(), site + ' expired break stays over on reopening');
       check(await button(site, 'stop', popup).isHidden(), site + ' toolbar stays blocked after expiry');
     }
-    await options.evaluate(() =>
-      chrome.storage.local.set({
-        instagramUntil: Date.now() + 31 * 60_000,
-        linkedinUntil: 'invalid',
-      })
-    );
+
+    // Exhaust each budget in turn. The other site should still have all 30 minutes.
+    for (const site of sites) {
+      await options.evaluate(() => chrome.storage.local.clear());
+      const other = site === 'instagram' ? 'linkedin' : 'instagram';
+      const now = Date.now();
+      const midnight = new Date(now).setHours(0, 0, 0, 0);
+      const end = Math.max(midnight, now - cooldown - minute);
+      const start = Math.max(midnight, end - 5 * minute);
+      await seed({ site, start, end, spent: 30 * minute - (end - start) });
+      await restricted(site, /Daily limit reached.*midnight/i);
+      check(await slider(other).isEnabled(), site + ' limit leaves ' + other + ' available');
+      check(
+        /30/.test(await options.locator('#' + other + ' .allowance').innerText()),
+        other + ' retains its own daily allowance'
+      );
+    }
+    await checkToolbar('at the daily limit');
+
+    const now = Date.now();
+    await seed({ site: 'instagram', start: now, end: now + 6 * minute, spent: 0 });
+    await seed({ site: 'linkedin', start: now, end: now + minute, spent: 30 * minute });
     await options.reload();
     await delay(80);
-    for (const site of ['instagram', 'linkedin']) {
-      check(await button(site, 'stop').isHidden(), site + ' ignores invalid or overlong breaks');
+    for (const site of sites) {
+      check(await button(site, 'stop').isHidden(), site + ' ignores overlong or over-budget breaks');
     }
+    await options.evaluate(() => chrome.storage.local.set({ linkedinBreak: 'invalid' }));
+    await delay(80);
+    check(await button('linkedin', 'stop').isHidden(), 'invalid storage grants no break');
     await options.evaluate(() => chrome.storage.local.clear());
   } finally {
     for (const tab of [options, otherOptions, popup]) {

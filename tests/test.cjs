@@ -28,6 +28,7 @@ const check = (test, name, detail = '') => {
 };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 (async () => {
+  require('./budget.cjs')(check);
   // Use a disposable browser profile and prevent external DNS resolution.
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium',
@@ -343,6 +344,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       popupURL,
       optionsURL,
     });
+    await require('./day.cjs')({ ctx, optionsURL, check });
     check(!requests.length, 'no background resource requests', requests);
   } finally {
     console.log({ passed, failures });

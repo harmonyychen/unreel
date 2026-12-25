@@ -64,6 +64,25 @@ button[data-action="stop"]:hover { filter: brightness(0.95); }
 button:enabled:active { transform: translateY(1px); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 footer { color: var(--muted); }
+.allowance {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  font-weight: 520;
+  letter-spacing: 0;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.restriction {
+  grid-column: 1 / -1;
+  padding: 11px 14px;
+  background: var(--on);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  border-radius: 12px;
+  text-align: center;
+}
 #error { text-align: center; color: #af311e; }
 @media (prefers-color-scheme: dark) {
   :root {

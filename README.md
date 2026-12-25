@@ -4,13 +4,15 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 
 ## Take a timed break
 
+Instagram and LinkedIn each get **30 minutes per day**. Each break lasts up to **5 minutes**. When it ends, that site stays blocked for **30 minutes** before you can request another break.
+
 1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
-2. Under **Instagram Reels** or **LinkedIn posts**, choose 1–30 minutes. Drag the slider, use the arrow keys, or click a number on the scale. Zero keeps the feed blocked.
+2. Under **Instagram Reels** or **LinkedIn posts**, choose 1–5 minutes. Drag the slider, use the arrow keys, or click a number. Zero keeps the feed blocked. If you have less than five minutes left today, the slider stops at your remaining time.
 3. Wait 10 seconds, then click **Start break**. The feed stays blocked until you click. Changing the duration restarts the wait. Selecting zero or closing the tab cancels a pending choice.
 
-Click the toolbar icon to check the time left or choose **Block now** to end a break early. You can't extend a running timer. A new break requires another wait.
+Click the toolbar icon to see each site's daily balance and any active timer or cooldown. **Block now** ends a break early, saves the unused time and starts the full cooldown immediately. You can't extend a running break.
 
-Each timer applies to that site across open and new tabs in the same Chrome profile. The timers run independently and keep counting down when you close Options. When a timer expires, blocking resumes automatically and its slider returns to zero.
+Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps passing even if you leave the site or close Chrome. At local midnight the daily allowance resets. A cooldown continues across midnight, and a break spanning midnight charges each day only for its portion.
 
 ## Install
 
@@ -35,7 +37,7 @@ Unreel hides the scrolling posts on both Home tabs, **For you** and **Network**.
 
 The [LinkedIn script](extension/linkedin.js) switches [feed styles](extension/linkedin.css) on and off as you navigate. The [Instagram script](extension/unreel.js) checks URLs and page elements to recognize Reels. Both scripts pause hidden videos.
 
-Unreel uses Chrome's storage permission to keep just the [timer end times](extension/timers.js) in the local browser profile. It makes no network requests of its own and has no analytics or background worker.
+Unreel uses Chrome's storage permission to save [the last break and prior daily usage](extension/timers.js) for each site in the local browser profile. It makes no network requests of its own and has no analytics or background worker.
 
 ## Run the tests
 
@@ -47,4 +49,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. The tests cover the toolbar, the 10-second wait in Options, cross-tab timers, expiry, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. They require no account.
+Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. Tests cover the 10-second wait, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. No account is needed.
