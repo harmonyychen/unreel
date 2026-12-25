@@ -1,9 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Unreel",
-  "version": "0.3.1",
-  "description": "Hide LinkedIn's Home feed and Instagram Reels. Watch Reels shared in your Instagram DMs.",
+  "version": "0.4.0",
+  "description": "Block Instagram Reels and LinkedIn Home posts by default. Take separate timed breaks of up to 30 minutes.",
   "minimum_chrome_version": "105",
+  "permissions": ["storage"],
+  "action": {
+    "default_title": "Unreel timers",
+    "default_popup": "popup.html"
+  },
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -20,13 +25,13 @@
       "run_at": "document_start",
       "all_frames": true,
       "css": ["unreel.css"],
-      "js": ["unreel.js"]
+      "js": ["timers.js", "unreel.js"]
     },
     {
       "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
       "run_at": "document_start",
       "css": ["linkedin.css"],
-      "js": ["linkedin.js"]
+      "js": ["timers.js", "linkedin.js"]
     }
   ]
 }

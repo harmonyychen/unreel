@@ -57,15 +57,21 @@ module.exports = async ({ p, ctx, base, go, set, check, visible, route, delay, h
         })
     );
     await p.locator('#dmTile').click();
-    await delay(100);
+    // Wait for the canvas stream's first frame before checking that playback
+    // survived the navigation and the blocker's scan of the dialog.
+    await p
+      .waitForFunction(() => document.querySelector('video')?.readyState >= 2, null, {
+        timeout: 2000,
+      })
+      .catch(() => {});
+    const playback = await p.evaluate(() => {
+      const v = document.querySelector('video');
+      return { visible: v?.checkVisibility(), paused: v?.paused, readyState: v?.readyState };
+    });
     check(
-      p.url() === base + '/p/ID/' &&
-        (await p.evaluate(() => {
-          const v = document.querySelector('video');
-          return v?.checkVisibility() && !v.paused && v.readyState >= 2;
-        })),
+      p.url() === base + '/p/ID/' && playback.visible && !playback.paused && playback.readyState >= 2,
       'SPA DM Reel opens and plays',
-      p.url()
+      { url: p.url(), ...playback }
     );
     await route('/');
     await set('<main><article>' + tile + '</article></main>');

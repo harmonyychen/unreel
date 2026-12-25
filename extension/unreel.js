@@ -21,6 +21,7 @@
     '[aria-label="Multiple posts" i], ul:has(> li ~ li):has(> li video)';
   const metadata = 'link[rel="canonical"], meta[property="og:url"]';
   const watch = cue + ', video, [data-unreel-hidden], ' + metadata;
+  let blocking = false;
   let leaving = false;
   let stories = false;
   let inDirect = false;
@@ -78,7 +79,7 @@
       shared = { id, background: pending.background };
       pending = null;
     }
-    if (reel.test(path) && !shared) return redirect();
+    if (blocking && reel.test(path) && !shared) return redirect();
     if (leaving) {
       leaving = false;
       document.documentElement?.removeAttribute('data-unreel-redirect');
@@ -89,7 +90,7 @@
       stories = next;
       inDirect = chat;
       pending = null;
-      update(document.querySelectorAll(watch));
+      if (blocking) update(document.querySelectorAll(watch));
     }
   }
 
@@ -173,12 +174,10 @@
     for (const video of videos) checkVideo(video);
   }
 
-  route();
-  if (leaving) return;
   navigation.addEventListener('currententrychange', route);
   addEventListener('pageshow', route);
   const playback = event => {
-    if (event.target instanceof HTMLVideoElement) checkVideo(event.target);
+    if (blocking && event.target instanceof HTMLVideoElement) checkVideo(event.target);
   };
   addEventListener('play', playback, true);
   addEventListener('loadedmetadata', playback, true);
@@ -197,13 +196,13 @@
       }
       return;
     }
-    if (kind(link) || link?.hasAttribute('data-unreel-hidden')) {
+    if (blocking && (kind(link) || link?.hasAttribute('data-unreel-hidden'))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   }, true);
 
-  new MutationObserver(records => {
+  const observer = new MutationObserver(records => {
     const nodes = new Set();
     for (const record of records) {
       if (record.type === 'attributes') {
@@ -229,7 +228,25 @@
       }
     }
     if (nodes.size) update(nodes);
-  }).observe(document, { subtree: true, childList: true, attributes: true,
-    attributeFilter: ['href', 'aria-label', 'content', 'role', 'aria-roledescription', 'aria-labelledby'] });
-  update(document.querySelectorAll(watch));
+  });
+
+  // Conceal direct Reels while checking storage. Redirect only once we know
+  // that a break isn't running, even in a newly opened tab.
+  if (reel.test(location.pathname) && !shared) {
+    document.documentElement?.setAttribute('data-unreel-redirect', '');
+  }
+  UnreelTimers.watch('instagram', until => {
+    blocking = !until;
+    document.documentElement?.toggleAttribute('data-unreel-break', !blocking);
+    document.documentElement?.removeAttribute('data-unreel-redirect');
+    if (!blocking) {
+      observer.disconnect();
+      document.querySelectorAll('[data-unreel-hidden]').forEach(el => el.removeAttribute('data-unreel-hidden'));
+    }
+    route();
+    if (!blocking || leaving) return;
+    observer.observe(document, { subtree: true, childList: true, attributes: true,
+      attributeFilter: ['href', 'aria-label', 'content', 'role', 'aria-roledescription', 'aria-labelledby'] });
+    update(document.querySelectorAll(watch));
+  });
 })();
