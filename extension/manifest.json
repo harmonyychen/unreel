@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unreel",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Hide LinkedIn's Home feed and Instagram Reels. Watch Reels shared in your Instagram DMs.",
   "minimum_chrome_version": "105",
   "icons": {

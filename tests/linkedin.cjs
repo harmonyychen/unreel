@@ -12,10 +12,11 @@ module.exports = async ({ p, go, set, check, visible, route, delay }) => {
       <button class="scaffold-finite-scroll__load-button" id="liMore">Show more</button>
     </div>`;
   const semantic = '<section role="feed"><article id="liStory">Another post</article></section>';
-  const page = (stream) => `
+  const composer = '<div class="share-box-feed-entry"><button id="liCompose">Start a post</button></div>';
+  const page = (stream, showComposer) => `
     <nav><a id="liJobs" href="/jobs/">Jobs</a></nav>
     <main>
-      <div class="share-box-feed-entry"><button id="liCompose">Start a post</button></div>
+      ${showComposer ? composer : ''}
       <div id="liStream">${stream}</div>
     </main>
     <aside><div class="scaffold-finite-scroll__content" id="liNews">News</div></aside>
@@ -23,10 +24,10 @@ module.exports = async ({ p, go, set, check, visible, route, delay }) => {
       <div role="feed"><div id="liMessage" class="feed-shared-update-v2">Shared in chat</div></div>
       <textarea id="liReply"></textarea>
     </div>`;
-  const load = async (url, stream) => {
+  const load = async (url, stream, showComposer = true) => {
     await go(url);
     await p.waitForLoadState();
-    await set(page(stream));
+    await set(page(stream, showComposer));
     check(p.url() === url, 'preserve URL ' + url, p.url());
   };
   const keepTools = async () => {
@@ -99,6 +100,65 @@ module.exports = async ({ p, go, set, check, visible, route, delay }) => {
   await visible('liCard', true);
   await route('/feed/');
   await visible('liCard', false);
+
+  // Home can select the For You tab after the original feed is already mounted.
+  await load(origin + '/feed/', modern);
+  await visible('liCard', false);
+  await route('/feed/foryou/?trk=home', 'replaceState');
+  await visible('liCard', false);
+  await visible('liStart', true);
+  await p.locator('#liList').evaluate((list) => {
+    list.insertAdjacentHTML(
+      'beforeend',
+      '<div><article id="liMoreForYou">New page of posts</article></div>'
+    );
+  });
+  await visible('liMoreForYou', false);
+  check(await p.locator('#liList').evaluate((el) => el.scrollHeight < 200), 'For you stays collapsed');
+  await route('/jobs/');
+  await visible('liCard', true);
+  await route('/feed/foryou/');
+  await visible('liCard', false);
+  await visible('liStart', true);
+  await load(origin + '/feed/foryou/', modern);
+  await visible('liCard', false);
+  await visible('liStart', true);
+
+  // Network mounts a different list without a composer, separate from My Network.
+  const network = `
+    <div id="liNetworkList" role="list" data-component-type="LazyColumn" data-testid="NetworkFeedListCollection"
+         style="height:8296px"
+         componentkey="container-update-list_NetworkFeedListCollection-lazy-container">
+      <div data-lazy-mount-id="first" style="display:contents">
+        <div id="liNetworkOne" componentkey="update-card-focusFirst">First update</div>
+      </div>
+      <div data-lazy-mount-id="second" style="display:contents">
+        <div id="liNetworkTwo" componentkey="update-card-focusSecond">Second update</div>
+      </div>
+    </div>`;
+  await route('/feed/network/');
+  await set(page(network, false));
+  await visible('liNetworkOne', false);
+  await visible('liNetworkTwo', false);
+  await visible('liMessage', true);
+  check(
+    await p.locator('#liNetworkList').evaluate((el) => el.scrollHeight === 0),
+    'Network has no scroll gap'
+  );
+  await p.locator('#liNetworkList').evaluate((el) => el.removeAttribute('data-testid'));
+  await visible('liNetworkOne', false);
+  await load(origin + '/feed/network/', network, false);
+  await p.locator('#liNetworkList').evaluate((el) => el.removeAttribute('componentkey'));
+  await visible('liNetworkOne', false);
+  await visible('liNetworkTwo', false);
+  await visible('liJobs', true);
+  await route(post);
+  await visible('liNetworkOne', true);
+  await route('/feed/network/?trk=home');
+  await visible('liNetworkOne', false);
+  await route('/mynetwork/');
+  await visible('liNetworkOne', true);
+  await visible('liNetworkTwo', true);
 
   await load(origin + '/feed/', classic);
   for (const id of ['liUpdate', 'liPost', 'liMore']) await visible(id, false);

@@ -13,7 +13,7 @@ To update, replace the files in the folder you loaded and click **Reload** on Un
 
 ## LinkedIn
 
-Home keeps **Start a post** and hides the scrolling list of posts, including new posts that load as you browse. You can still use Jobs, search, messaging, profiles, and notifications. Direct links to individual posts stay open.
+Unreel hides the scrolling posts on both Home tabs, **For you** and **Network**. It keeps **Start a post** where LinkedIn offers it. You can still use Jobs, My Network, search, messaging, profiles, and notifications. Direct links to individual posts stay open.
 
 ## Instagram
 

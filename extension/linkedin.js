@@ -9,8 +9,9 @@
   }
 
   function sync() {
-    // Keep individual /feed/update/ links and other LinkedIn pages available.
-    const home = /^\/(?:feed\/?)?$/i.test(location.pathname);
+    // Home can switch to a tab URL after the initial /feed/ render.
+    // Individual /feed/update/ links and /mynetwork/ are separate pages.
+    const home = /^\/(?:feed(?:\/(?:foryou|network))?\/?)?$/i.test(location.pathname);
     document.documentElement?.toggleAttribute('data-unreel-home', home);
     if (home) document.querySelectorAll('video, audio').forEach(pauseFeedMedia);
   }

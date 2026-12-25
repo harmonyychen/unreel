@@ -1,14 +1,21 @@
 /* LinkedIn's virtual list reserves space for posts even before they mount. */
-html[data-unreel-home] :is(main, [role="main"])
-  :is([data-testid="mainFeed"], [componentkey^="container-update-list_mainFeed"]) {
+html[data-unreel-home] :is(main, [role="main"]) :is(
+  [data-testid="mainFeed"],
+  [data-testid="NetworkFeedListCollection"],
+  [componentkey^="container-update-list_"]
+):not(:is(aside, dialog, [role="dialog"], .msg-overlay-list-bubble) *) {
   height: auto !important;
   min-height: 0 !important;
   padding-block-end: 0 !important;
 }
 
 /* The modern layout puts the post composer inside the list. Keep its row. */
-html[data-unreel-home] :is(main, [role="main"])
-  :is([data-testid="mainFeed"], [componentkey^="container-update-list_mainFeed"], [role="feed"])
+html[data-unreel-home] :is(main, [role="main"]) :is(
+    [data-testid="mainFeed"],
+    [data-testid="NetworkFeedListCollection"],
+    [componentkey^="container-update-list_"],
+    [role="feed"]
+  )
   > :not(.share-box-feed-entry):not(:has(
     [componentkey="shareboxProfilePictureComponentRef"],
     [componentkey="draft-text-replaceable-component"],
