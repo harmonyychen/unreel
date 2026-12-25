@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Unreel",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "description": "Block Instagram Reels and LinkedIn Home posts by default. Take breaks of up to 5 minutes, with a cooldown and a daily limit.",
   "minimum_chrome_version": "105",
   "permissions": ["storage", "scripting"],
   "optional_host_permissions": ["*://*/*"],
+  "background": { "service_worker": "startup.js" },
   "options_page": "options.html",
   "action": {
     "default_title": "Unreel status",

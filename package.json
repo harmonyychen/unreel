@@ -1,6 +1,6 @@
 {
   "name": "unreel",
-  "version": "0.10.3",
+  "version": "0.11.0",
   "private": true,
   "scripts": {
     "test": "node tests/test.cjs"

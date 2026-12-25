@@ -18,9 +18,12 @@ Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps pa
 
 Right-click Unreel, choose **Options**, then open **Settings**. Set the **Daily break limits** to 0–30 whole minutes per site. Zero keeps breaks off every day. A limit below 5 minutes also shortens the longest available break.
 
-- **Instagram Reels** and **LinkedIn Posts** are enabled by default.
-- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. By default this blocks the whole site, including its `www.` alias, on HTTP and HTTPS. Other subdomains need their own entries. Unreel discards the path and query from a pasted URL.
-- Adding `reddit.com` or `x.com` blocks feeds across those sites’ subdomains. Reddit discussions, X messages, profiles and individual posts remain available. If you had either feed enabled before, its existing limit appears under **Custom websites**.
+- **Instagram Reels** and **LinkedIn Posts** filter just the feeds by default.
+- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. After saving, Unreel covers the entire page in opaque black. Start a break from Unreel’s Options to uncover the page. The cover returns when the break ends.
+- You can add `instagram.com` or `linkedin.com` to cover the entire site, including messages. Those entries have separate timers. The original Reels and Posts filters still apply during a website break.
+- Existing `reddit.com` and `x.com` entries now cover every page on those sites, including discussions, messages and profiles. Their saved limits and cooldowns are retained.
+
+A domain entry covers HTTP and HTTPS, including the `www.` alias. Add other subdomains individually, except for Reddit and X where the existing entry covers all subdomains. You can also enter `localhost` or a dotted IPv4 address. A URL applies to the entire hostname across paths and ports. Chrome restricts extensions on internal pages and the Chrome Web Store.
 
 Click **Save settings** to apply your changes. Chrome can ask for access to the sites you selected. If you decline, your previous settings stay in effect. To stop blocking an optional site, click **Remove**, then save again. Unreel releases that site's optional access.
 
@@ -51,7 +54,7 @@ The [LinkedIn script](extension/linkedin.js) switches [feed styles](extension/li
 
 Unreel uses Chrome's storage permission to save [break times and daily usage](extension/timers.js), limits and your website list in the local browser profile. It keeps the last timer record for each site, including removed sites. Presets from earlier versions still prefill the timer fields.
 
-The scripting permission lets Unreel [register a blocker](extension/websites.js) for the additional sites you choose and update open tabs. Its optional host permission covers web addresses so you can add your own sites. Unreel requests access only for selected hosts, including subdomains of Reddit and X when enabled. Blocking hides page content, so the browser can still load the website. The extension makes no network requests of its own and has no analytics or background worker.
+The scripting permission lets Unreel [register a blocker](extension/websites.js) for the additional sites you choose and update open tabs. Its optional host permission covers web addresses so you can add your own sites. Unreel requests access only for selected hosts, including subdomains of Reddit and X when enabled. The [black overlay](extension/optional.js) blocks interaction and pauses standard media in the main document. Pages can still load and embedded players can continue to produce audio. A small [startup worker](extension/startup.js) restores existing site rules when Chrome starts or the extension updates. It runs no timer and requests no new permissions. Unreel makes no network requests of its own and has no analytics.
 
 Inter is bundled locally under the [SIL Open Font License](extension/fonts/OFL.txt).
 
@@ -65,4 +68,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated pages locally. Tests cover editable limits, the 10-second countdown, cancellation, automatic starts with Options closed, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. A separate disposable profile pre-grants only the Reddit, X and `example.org` fixture hosts and simulates permission denial and removal. The tests exercise Chrome’s dynamic scripts and open tabs without any signed-in accounts.
+Playwright loads the extension in a temporary browser profile and serves simulated pages locally. Tests cover editable limits, the 10-second countdown, cancellation, automatic starts with Options closed, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. A separate disposable profile pre-grants the fixture hosts and simulates permission denial and removal. Pixel checks verify that the entire viewport is black over pop-ups, embedded frames and changing page content. The tests exercise Chrome’s dynamic scripts and open tabs without any signed-in accounts.

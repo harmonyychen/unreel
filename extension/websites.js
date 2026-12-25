@@ -3,18 +3,17 @@ const Websites = (() => {
 
   const id = 'unreel-websites';
   const files = ['timers.js', 'optional.js'];
-  const builtins = new Map([
-    ['instagram.com', 'Instagram'], ['linkedin.com', 'LinkedIn'],
-  ]);
   // Preserve existing feed timers and permissions when a domain is added again.
   const feeds = new Map([['reddit', 'reddit.com'], ['x', 'x.com']]);
   const domain = site => feeds.get(site) ?? site;
+  const standalone = host => host === 'localhost' || /^\d+(?:\.\d+){3}$/.test(host);
 
   function normalize(input) {
     const text = typeof input === 'string' ? input.trim() : '';
     const invalid = 'Enter a website like example.com or paste its full web address.';
     if (!text || /[\\\u0000-\u001f\u007f]/.test(text)) throw new Error(invalid);
-    if (/^[a-z][a-z\d+.-]*:/i.test(text) && !/^https?:\/\//i.test(text)) {
+    if (/^[a-z][a-z\d+.-]*:/i.test(text) && !/^https?:\/\//i.test(text) &&
+        !/^[\w.-]+:\d+(?:[/?#]|$)/.test(text)) {
       throw new Error('Use a domain name or a link starting with http:// or https://.');
     }
 
@@ -31,8 +30,11 @@ const Websites = (() => {
     } catch {
       throw new Error(invalid);
     }
-    if (/^\[|^[\d.]+$|(?:^|\.)(localhost|local)$/i.test(host)) {
-      throw new Error('Enter a public website instead of an IP address or local host.');
+    // Chrome grants host access across ports. Never invent a www alias for
+    // loopback or numeric addresses, and reject shortened numeric URL syntax.
+    if (standalone(host)) {
+      if (authority.toLowerCase().replace(/:\d+$/, '') !== host) throw new Error(invalid);
+      return host;
     }
     const labels = host.split('.');
     if (host.length > 249 || host.startsWith('www.') || labels.length < 2 ||
@@ -40,10 +42,8 @@ const Websites = (() => {
         !/^(?:[a-z]{2,63}|xn--[a-z\d-]+)$/.test(labels.at(-1))) {
       throw new Error(invalid);
     }
-    for (const [domain, name] of builtins) {
-      if (host === domain || host.endsWith('.' + domain)) {
-        throw new Error('Use the existing ' + name + ' setting for this website.');
-      }
+    if (host === 'chromewebstore.google.com') {
+      throw new Error('Chrome does not allow extensions to block the Chrome Web Store.');
     }
     for (const [site, hostname] of feeds) {
       if (host === hostname || host.endsWith('.' + hostname)) return site;
@@ -59,7 +59,7 @@ const Websites = (() => {
       } else {
         const host = normalize(site);
         origins.add('*://' + host + '/*');
-        origins.add('*://www.' + host + '/*');
+        if (!standalone(host)) origins.add('*://www.' + host + '/*');
       }
     }
     return [...origins].sort();
@@ -105,8 +105,11 @@ const Websites = (() => {
       throw error;
     }
     await release(previous, sites);
+    await activate(sites);
+  }
 
-    // Registered scripts apply to future navigations. Activate open tabs too.
+  // Registered scripts apply to future navigations. Activate open tabs too.
+  async function activate(sites) {
     const matches = originsFor(sites);
     if (!matches.length) return;
     const tabs = await chrome.tabs.query({ url: matches });
@@ -120,5 +123,18 @@ const Websites = (() => {
     }));
   }
 
-  return { domain, normalize, request, sync, release };
+  // Unpacked reloads can clear registrations while leaving storage intact.
+  // Only restore sites that already have access. Never request it on startup.
+  async function restore() {
+    const { dailyLimits = {} } = await chrome.storage.local.get('dailyLimits');
+    const sites = Object.keys(dailyLimits).filter(site => site !== 'instagram' && site !== 'linkedin');
+    if (!sites.length) return;
+    const allowed = await Promise.all(sites.map(site =>
+      chrome.permissions.contains({ origins: originsFor([site]) })));
+    const granted = sites.filter((_, i) => allowed[i]);
+    await register(granted);
+    await activate(granted);
+  }
+
+  return { domain, normalize, request, sync, release, restore };
 })();

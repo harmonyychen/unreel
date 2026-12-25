@@ -15,7 +15,7 @@ globalThis.UnreelTimers ??= (() => {
     // Older records have no request time and cannot authorize a future start.
     const { site, start, end, spent, requestedAt = start, cancelled } = record || {};
     if (typeof site !== 'string' ||
-        (!['instagram', 'linkedin', 'reddit', 'x'].includes(site) && !site.includes('.')) ||
+        (!['instagram', 'linkedin', 'reddit', 'x', 'localhost'].includes(site) && !site.includes('.')) ||
         ![requestedAt, start, end, spent].every(Number.isSafeInteger) ||
         requestedAt < 0 || requestedAt > now ||
         (record.requestedAt !== undefined && start - requestedAt !== waitMs) ||

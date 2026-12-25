@@ -109,7 +109,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     check(
       manifest.action.default_popup === 'popup.html' &&
         manifest.options_page === 'options.html' &&
-        !manifest.background &&
+        manifest.background?.service_worker === 'startup.js' &&
         manifest.permissions?.join(',') === 'storage,scripting' &&
         manifest.optional_host_permissions?.join(',') === '*://*/*' &&
         !manifest.host_permissions,

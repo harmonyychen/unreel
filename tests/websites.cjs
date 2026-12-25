@@ -17,12 +17,23 @@ module.exports = async (check) => {
       .slice(0, 32)
       .replace(/./g, (d) => String.fromCharCode(97 + parseInt(d, 16)));
   const hosts = ['*://*.reddit.com/*', '*://*.x.com/*', '*://example.org/*', '*://www.example.org/*'];
+  const extraHosts = [
+    '*://localhost/*',
+    '*://127.0.0.1/*',
+    '*://instagram.com/*',
+    '*://www.instagram.com/*',
+    '*://linkedin.com/*',
+    '*://www.linkedin.com/*',
+  ];
   let ctx;
   try {
     cpSync(path.resolve(__dirname, '../extension'), ext, { recursive: true });
-    const manifest = { ...require('../extension/manifest.json'), host_permissions: hosts };
+    const manifest = {
+      ...require('../extension/manifest.json'),
+      host_permissions: [...hosts, ...extraHosts],
+    };
     writeFileSync(path.join(ext, 'manifest.json'), JSON.stringify(manifest));
-    ctx = await chromium.launchPersistentContext('', {
+    const launch = () => chromium.launchPersistentContext(path.join(temp, 'profile'), {
       channel: 'chromium',
       headless: true,
       serviceWorkers: 'block',
@@ -35,6 +46,7 @@ module.exports = async (check) => {
         '--host-resolver-rules=MAP * ~NOTFOUND',
       ],
     });
+    ctx = await launch();
     ctx.setDefaultTimeout(3500);
     await ctx.route(/^https?:/, (route) => {
       const host = new URL(route.request().url()).hostname;
@@ -46,7 +58,14 @@ module.exports = async (check) => {
           '<div data-testid="primaryColumn"><article id="items" data-testid="tweet">Tweet</article></div>';
       return route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><nav>Menu</nav><main>' + feed + '</main>',
+        body: `<!doctype html>
+          <style>
+            nav { position: fixed; top: 10px; left: 10px; display: flex; }
+            nav button, nav input { width: 100px; height: 32px; }
+            main { margin-top: 60px; }
+          </style>
+          <nav><button id="menu" onclick="this.dataset.hit='yes'">Menu</button><input id="search"></nav>
+          <main>${feed}</main>`,
       });
     });
     const open = async (url) => {
@@ -72,15 +91,71 @@ module.exports = async (check) => {
     const read = () => p.evaluate(() => chrome.storage.local.get(null));
     const registered = () => p.evaluate(() => chrome.scripting.getRegisteredContentScripts());
     const display = async (tab, blocked) => {
-      await tab.locator('#items').waitFor({ state: blocked ? 'hidden' : 'visible' });
+      const overlay = tab.locator('#unreel-blocked');
+      await overlay.waitFor({ state: blocked ? 'visible' : 'hidden' });
+      if (!blocked) {
+        await tab.locator('#items').waitFor();
+        check(await tab.locator('#menu').isVisible(), tab.url() + ' is accessible');
+        return;
+      }
       check(
-        (await tab.locator('#unreel-blocked').count()) === Number(blocked),
-        tab.url() + (blocked ? ' is blocked with one notice' : ' is accessible'),
+        await overlay.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return (
+            box.left <= 0 &&
+            box.top <= 0 &&
+            box.right >= innerWidth &&
+            box.bottom >= innerHeight &&
+            style.backgroundColor === 'rgb(0, 0, 0)' &&
+            style.backgroundImage === 'none' &&
+            style.opacity === '1' &&
+            !el.innerText.trim()
+          );
+        }),
+        tab.url() + ' has a flat black overlay covering the viewport',
       );
     };
-    const go = async (tab, path, blocked) => {
+    const interact = async (tab, blocked) => {
+      await tab.bringToFront();
+      await tab.evaluate(() => {
+        delete document.querySelector('#menu').dataset.hit;
+        document.querySelector('#search').value = '';
+      });
+      // The last successful interaction left search focused. Try typing there
+      // before clicking the fixed coordinates of the covered menu and input.
+      if (blocked) await tab.keyboard.type('before');
+      await tab.mouse.click(40, 26);
+      await tab.mouse.click(150, 26);
+      await tab.keyboard.type('sample');
+      check(
+        (await tab.locator('#menu').getAttribute('data-hit')) === (blocked ? null : 'yes') &&
+          (await tab.locator('#search').inputValue()) === (blocked ? '' : 'sample'),
+        tab.url() + (blocked ? ' blocks menu clicks and typing' : ' accepts menu clicks and typing'),
+      );
+    };
+    const go = async (tab, path) => {
       await tab.evaluate((path) => history.pushState({}, '', path), path);
-      await display(tab, blocked);
+      await display(tab, true);
+    };
+    const playMedia = async (tab) => {
+      await tab.bringToFront();
+      await tab.evaluate(async () => {
+        for (const selector of ['#items', 'nav']) {
+          const video = document.createElement('video');
+          const canvas = document.createElement('canvas');
+          document.querySelector(selector).append(video);
+          video.muted = true;
+          video.srcObject = canvas.captureStream();
+          video.play().catch(() => {});
+          canvas.getContext('2d').fillRect(0, 0, 10, 10);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      });
+    };
+    const checkMedia = async (tab, paused, label) => {
+      const states = await tab.locator('video').evaluateAll((videos) => videos.map((v) => v.paused));
+      check(states.length >= 2 && states.every((state) => state === paused), label);
     };
 
     // Leave registration, open-tab script injection and storage untouched.
@@ -100,16 +175,21 @@ module.exports = async (check) => {
         };
       });
     await mockPrompt();
-    for (const tab of tabs) await display(tab, false);
+    for (const tab of tabs) {
+      await display(tab, false);
+      await interact(tab, false);
+    }
+    await playMedia(x);
+    await checkMedia(x, false, 'navigation and page videos play before blocking');
     for (const invalid of [
       '*.example.org',
       'https://user@example.org',
       'no spaces',
-      'instagram.com',
       'javascript:alert(1)',
-      'm.linkedin.com',
-      'localhost',
-      '127.0.0.1',
+      'chrome://settings/',
+      'https://chromewebstore.google.com/',
+      '127.1',
+      'file:///downloads/',
     ]) {
       await address.fill(invalid);
       await p.locator('#add').click();
@@ -169,13 +249,14 @@ module.exports = async (check) => {
         dailyLimits.x === 0 &&
         !('reddit.com' in dailyLimits) &&
         !('x.com' in dailyLimits),
-      'custom feed domains use the existing Reddit and X storage keys',
+      'custom domains use the existing Reddit and X storage keys',
     );
     for (const tab of tabs) await display(tab, true);
-    check(
-      (await reddit.locator('nav').isVisible()) && (await x.locator('nav').isVisible()),
-      'feed blockers leave site navigation visible',
-    );
+    await require('./overlay.cjs')({ ctx, check });
+    await checkMedia(x, true, 'blocking pauses existing navigation and page videos');
+    await playMedia(x);
+    await checkMedia(x, true, 'blocking pauses newly inserted videos in both regions');
+    for (const tab of tabs) await interact(tab, true);
     const [script] = await registered();
     check(
       script.persistAcrossSessions &&
@@ -183,31 +264,18 @@ module.exports = async (check) => {
         script.matches.sort().join() === hosts.sort().join(),
       'browser persists exactly the opted-in sites',
     );
-    // The page and extension have separate JS worlds. Play real muted local
-    // streams and inspect their shared playback state, including a control.
-    const [feedPaused, menuPaused] = await x.evaluate(async () => {
-      const videos = ['#items', 'nav'].map((selector) => {
-        const video = document.createElement('video');
-        const canvas = document.createElement('canvas');
-        document.querySelector(selector).append(video);
-        video.muted = true;
-        video.srcObject = canvas.captureStream();
-        video.play().catch(() => {});
-        canvas.getContext('2d').fillRect(0, 0, 10, 10);
-        return video;
-      });
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      const paused = videos.map((video) => video.paused);
-      videos.forEach((video) => video.remove());
-      return paused;
-    });
-    check(feedPaused && !menuPaused, 'only media in the blocked feed is paused');
-    await go(reddit, '/r/example/comments/abc/title/', false);
-    await go(reddit, '/r/example/new/', true);
-    await go(x, '/messages', false);
-    await go(x, '/explore', true);
-    await go(x, '/abc/status/123', false);
-    await go(x, '/home', true);
+    await go(reddit, '/r/example/comments/abc/title/');
+    await interact(reddit, true);
+    await go(reddit, '/r/example/new/');
+    await go(x, '/messages');
+    await go(x, '/explore');
+    await go(x, '/abc/status/123');
+    await go(x, '/abc');
+    await interact(x, true);
+    await go(x, '/home');
+    await x.goto('https://x.com/another-profile');
+    await display(x, true);
+    await interact(x, true);
     await website.goto('https://www.example.org/b');
     await display(website, true);
     await reddit.reload();
@@ -240,6 +308,7 @@ module.exports = async (check) => {
     await custom.locator('[data-action=start]').click();
     await custom.locator('[data-action=cancel]').waitFor();
     await display(website, true);
+    await interact(website, true);
     await p.locator('a[href="#settings"]').click();
     await row.locator('input').fill('0');
     await saveOk();
@@ -253,13 +322,18 @@ module.exports = async (check) => {
     await p.evaluate(() => {
       const start = Date.now() - 500;
       return chrome.storage.local.set({
-        'example.orgBreak': { site: 'example.org', start, end: start + 1700, spent: 0 },
+        'example.orgBreak': { site: 'example.org', start, end: start + 3000, spent: 0 },
       });
     });
     await display(website, false);
+    await interact(website, false);
+    await playMedia(website);
+    await checkMedia(website, false, 'media plays throughout the site during a break');
     await display(x, true);
     await display(reddit, true);
     await display(website, true);
+    await interact(website, true);
+    await checkMedia(website, true, 'expiry pauses previously playing media throughout the site');
     await custom
       .locator('.restriction')
       .filter({ hasText: /Request you next break in/ })
@@ -273,12 +347,15 @@ module.exports = async (check) => {
     const [updated] = await registered();
     check(
       updated.matches.length === 3 && updated.matches.every((match) => !match.includes('reddit.com')),
-      'removing one feed keeps the other registered hosts intact',
+      'removing one website keeps the other registered hosts intact',
     );
     await customRow('x').locator('.remove').click();
     await row.locator('.remove').click();
     await saveOk();
-    for (const tab of tabs) await display(tab, false);
+    for (const tab of tabs) {
+      await display(tab, false);
+      await interact(tab, false);
+    }
     await popup.locator('#reddit').waitFor({ state: 'detached' });
     const retired = await p.evaluate(() => removed.flat());
     check(
@@ -289,12 +366,69 @@ module.exports = async (check) => {
     await display(website, false);
     await address.fill('example.org');
     await saveOk();
+    await display(website, true);
+    await interact(website, true);
     await p.locator('a[href="#timers"]').click();
     await custom
       .locator('.restriction')
       .filter({ hasText: /Request you next break in/ })
       .waitFor();
     check(await custom.locator('[data-action=start]').isHidden(), 'removing and re-adding keeps cooldown');
+
+    // Default feed filters and optional whole-domain blocking are independent.
+    await p.locator('a[href="#settings"]').click();
+    const urls = [
+      'https://www.instagram.com/direct/inbox/',
+      'https://www.linkedin.com/jobs/',
+      'http://localhost:8080/',
+      'http://127.0.0.1:5000/',
+    ];
+    const extra = [];
+    for (const url of urls) {
+      const tab = await open(url);
+      await display(tab, false);
+      extra.push(tab);
+      await address.fill(url);
+      await p.locator('#add').click();
+    }
+    await saveOk();
+    const matches = (await registered())[0].matches;
+    check(
+      extraHosts.every((host) => matches.includes(host)),
+      'registration covers explicit domains and local web hosts',
+    );
+    for (const tab of extra) {
+      await display(tab, true);
+      await tab.reload();
+      await display(tab, true);
+    }
+    for (const key of ['instagram.com', 'linkedin.com', 'localhost', '127.0.0.1']) {
+      await customRow(key).locator('.remove').click();
+    }
+    await saveOk();
+    for (const tab of extra) await display(tab, false);
+    check(
+      (await p.locator('#platforms .limit-row').count()) === 2,
+      'removing whole-site entries keeps the two default filters',
+    );
+
+    // Simulate an update that clears the registration but preserves access
+    // and saved limits. Do not open Options to repair it after the restart.
+    await p.evaluate(() => chrome.scripting.unregisterContentScripts({ ids: ['unreel-websites'] }));
+    await ctx.close();
+    ctx = await launch();
+    ctx.setDefaultTimeout(5000);
+    await ctx.route(/^https?:/, (route) => route.fulfill({
+      headers: { 'Content-Security-Policy': "default-src 'none'; style-src 'none'" },
+      contentType: 'text/html',
+      body: '<!doctype html><body>Strict CSP</body>',
+    }));
+    const restored = await open('https://example.org/after-restart');
+    await display(restored, true);
+    check(
+      await restored.locator('#unreel-blocked').evaluate((el) => el.matches(':modal')),
+      'startup restores the modal on a strict CSP page with Options closed',
+    );
   } finally {
     await ctx?.close();
     rmSync(temp, { recursive: true, force: true });

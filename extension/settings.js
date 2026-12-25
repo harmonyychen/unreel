@@ -68,8 +68,7 @@ const Settings = (() => {
       row(site, daily.valueAsNumber);
       address.value = '';
       daily.value = 30;
-      const target = Breaks.sites[site] ? 'the ' + Breaks.sites[site] + ' feed' : site;
-      inform('Select Save settings to block ' + target + '.');
+      inform('Select Save settings to block all of ' + Websites.domain(site) + '.');
       address.focus();
       return true;
     } catch (error) {
