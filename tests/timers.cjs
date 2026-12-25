@@ -218,15 +218,24 @@ module.exports = async ({
     }
 
     for (const tab of [options, popup]) {
-      await tab.emulateMedia({ colorScheme: 'dark' });
       try {
-        const light = await tab.locator('#instagram').evaluate((card) =>
-          matchMedia('(prefers-color-scheme: dark)').matches &&
-          getComputedStyle(document.documentElement).backgroundColor === 'rgb(245, 248, 244)' &&
-          getComputedStyle(card).backgroundColor === 'rgb(255, 255, 255)' &&
-          getComputedStyle(card.querySelector('[data-action=stop]')).color === 'rgb(23, 77, 57)'
-        );
-        check(light, (tab === options ? 'Options' : 'Toolbar') + ' keeps the light palette in dark mode');
+        for (const [colorScheme, page, surface, field] of [
+          ['dark', 17, 28, 22],
+          ['light', 247, 255, 250],
+        ]) {
+          await tab.emulateMedia({ colorScheme });
+          const colors = await tab.locator('#instagram').evaluate((card) =>
+            [document.documentElement, card, card.querySelector('.field')].map(
+              (el) => getComputedStyle(el).backgroundColor
+            )
+          );
+          const gray = (n) => 'rgb(' + [n, n, n].join(', ') + ')';
+          check(
+            colors[0] === gray(page) && colors[1] === gray(surface) && colors[2] === gray(field),
+            (tab === options ? 'Options' : 'Toolbar') + ' follows the neutral ' + colorScheme + ' theme',
+            colors
+          );
+        }
       } finally {
         await tab.emulateMedia({ colorScheme: null });
       }

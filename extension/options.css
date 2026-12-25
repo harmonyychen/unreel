@@ -2,7 +2,7 @@ body {
   display: grid;
   grid-template-columns: 216px minmax(0, 1fr);
   min-height: 100vh;
-  border: 1px solid #e0e7de;
+  border: 1px solid var(--line);
   border-radius: 28px;
 }
 aside { border-radius: 27px 0 0 27px; background: var(--sidebar); padding: 28px 18px 24px; }
@@ -20,11 +20,9 @@ nav a {
 }
 nav a:hover { background: var(--idle); }
 nav a[aria-current] { background: var(--highlight); color: var(--accent); font-weight: 600; }
-nav a::before { content: ""; width: 17px; height: 17px; background: url("icons/clock-settings.svg"); }
-nav a[aria-current]::before { background-image: url("icons/clock.svg"); }
-nav a[href="#settings"]::before { background-image: url("icons/sliders.svg"); }
-nav a[href="#settings"][aria-current]::before { background-image: url("icons/sliders-settings.svg"); }
-nav a[aria-current]::after { content: ""; width: 5px; height: 5px; background: url("icons/current-page-indicator.svg"); }
+nav a::before { content: ""; width: 17px; height: 17px; background: currentColor; -webkit-mask: url("icons/clock.svg"); }
+nav a[href="#settings"]::before { -webkit-mask-image: url("icons/sliders.svg"); }
+nav a[aria-current]::after { content: ""; width: 5px; height: 5px; background: var(--green); -webkit-mask: url("icons/current-page-indicator.svg"); }
 main { width: 100%; max-width: 1000px; padding: 44px 40px 21px; margin: 0 auto; }
 header { display: flex; align-items: center; justify-content: space-between; gap: var(--control-gap); margin-bottom: 26px; }
 h1 { font: 700 32px/42px Inter, sans-serif; letter-spacing: -1.05px; }
@@ -53,7 +51,6 @@ output { color: var(--ink); font: 700 42px/48px Inter, sans-serif; letter-spacin
 progress { appearance: none; border: none; width: 100%; height: 8px; }
 progress::-webkit-progress-bar { background: var(--rail); border-radius: 6px; }
 progress::-webkit-progress-value { background: var(--green); border-radius: 6px; }
-#settings { --line: #dfe7e0; }
 #settings section { gap: 14px; margin-bottom: 26px; padding: 20px 22px; }
 #settings h2 { font-size: 20px; line-height: 27px; letter-spacing: 0; }
 #settings #daily-heading { font-size: 16px; }
@@ -92,11 +89,11 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
 .website-form > label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
 #settings #website { width: 100%; color: var(--ink); font-weight: 500; }
 #website::placeholder { color: var(--muted); }
-#settings button:is(#add, .remove) {
-  border: 1px solid #b8cfc0;
+#settings button:where(#add, .remove) {
+  border: 1px solid var(--outline);
   border-radius: 9px;
   padding-inline: 10px;
-  background: #edf6ef;
+  background: var(--field);
   color: var(--accent);
   display: flex;
   align-items: center;
