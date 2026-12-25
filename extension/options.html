@@ -64,18 +64,19 @@
         <div class="state" role="status" hidden><span>Blocked</span></div>
       </div>
       <span class="allowance"></span>
+      <div class="countdown">
+        <div><output aria-live="off">0:00</output>left in this break</div>
+        <progress class="track" aria-label="Elapsed break time"></progress>
+      </div>
+      <span class="partial" role="status" hidden></span>
       <div class="actions" hidden>
         <label class="field">
           <input type="number" inputmode="numeric" min="0" max="5" step="1" disabled>
-          min
+          <span class="unit">min</span>
+          <span class="wait-time" role="timer"></span>
         </label>
         <button data-action="start" disabled>Start break</button>
         <button data-action="cancel" hidden>Cancel</button>
-      </div>
-      <span class="partial" role="status" hidden></span>
-      <div class="countdown" hidden>
-        <div><output aria-live="off"></output>left in this break</div>
-        <progress class="track" aria-label="Elapsed break time"></progress>
       </div>
       <button data-action="stop" hidden>End break</button>
       <div class="restriction" hidden></div>

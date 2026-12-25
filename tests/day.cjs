@@ -5,6 +5,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
   const minute = 60_000;
   const site = page.locator('#instagram');
   const duration = site.locator('input[type="number"]');
+  const waitTime = site.locator('.actions .field .wait-time');
   const start = site.locator('[data-action=start]');
   const cancel = site.locator('[data-action=cancel]');
   const stop = site.locator('[data-action=stop]');
@@ -30,20 +31,23 @@ module.exports = async ({ ctx, optionsURL, check }) => {
     check(
       pending.requestedAt === clickedAt &&
         pending.start === clickedAt + 10_000 &&
-        /Starts in 10s/.test(await site.locator('.state').innerText()),
-      'one click schedules a break exactly ten seconds later'
+        (await waitTime.isVisible()) &&
+        (await waitTime.innerText()) === 'Starts in 10s' &&
+        (await site.locator('.state').innerText()).trim() === 'No active break',
+      'one click starts a ten-second countdown inside the minutes field'
     );
     await advance(9999);
     check(
       (await cancel.isVisible()) &&
         (await stop.isHidden()) &&
+        (await waitTime.innerText()) === 'Starts in 1s' &&
         (await site.locator('.allowance').innerText()) === balance,
       'the last millisecond of waiting is cancellable and free'
     );
     await advance(1);
     await stop.waitFor();
     check(
-      (await cancel.isHidden()) && (await record()).start === pending.start,
+      (await cancel.isHidden()) && (await waitTime.isHidden()) && (await record()).start === pending.start,
       'break starts automatically at the saved deadline'
     );
     return record();

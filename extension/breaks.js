@@ -151,6 +151,7 @@ const Breaks = (() => {
     const stop = section.querySelector('[data-action="stop"]');
     const allowance = section.querySelector('.allowance');
     const restriction = section.querySelector('.restriction');
+    const waitTime = section.querySelector('.wait-time') || section.querySelector('.state span');
     let timer, started;
 
     cancel.setAttribute('aria-label', 'Cancel countdown for ' + name);
@@ -180,7 +181,7 @@ const Breaks = (() => {
       cancel.hidden = !pending;
       stop.hidden = !active;
       section.classList.toggle('waiting', !!pending);
-      if (pending) showStatus(section, 'Starts in ' + Math.ceil((record.start - now) / 1000) + 's');
+      if (pending) waitTime.textContent = 'Starts in ' + Math.ceil((record.start - now) / 1000) + 's';
       section.classList.toggle('running', active);
 
       const seconds = Math.ceil(remaining / 1000);

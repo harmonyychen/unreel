@@ -18,11 +18,18 @@ module.exports = async ({ page, check }) => {
     await page.locator('#saved').filter({ hasText: 'Settings saved' }).waitFor();
   };
   const read = () => page.evaluate(() => chrome.storage.local.get(null));
-  const field = page.locator('#instagram .field');
+  const card = page.locator('#instagram');
+  const field = card.locator('.actions .field');
+  const waitTime = field.locator('.wait-time');
   const measure = async (action) => {
-    const control = await page.locator('#instagram [data-action=' + action + ']').boundingBox();
-    const card = await page.locator('#instagram').boundingBox();
-    return [control.width, control.height, card.x + card.width - control.x - control.width];
+    const control = await card.locator('[data-action=' + action + ']').boundingBox();
+    const box = await card.boundingBox();
+    return [
+      control.width,
+      control.height,
+      box.x + box.width - control.x - control.width,
+      box.y + box.height - control.y - control.height,
+    ];
   };
   const navigate = async (view) => {
     await page.locator('a[href="#' + view + '"]').click();
@@ -94,21 +101,34 @@ module.exports = async ({ page, check }) => {
       !idle.linkedinBreak,
     'neither a preset nor typing a duration starts a countdown',
   );
-  const buttonSize = await measure('start');
+  const buttonPlacement = await measure('start');
+  const cardHeight = (await card.boundingBox()).height;
   const initial = await field.boundingBox();
-  const action = await instagram.boundingBox();
-  check(
-    action.x - initial.x - initial.width === 12 && action.height === initial.height && action.y === initial.y,
-    'start button and minutes field align with a 12px gap',
-  );
+  const checkRow = async (action, phase) => {
+    const button = await card.locator('[data-action=' + action + ']').boundingBox();
+    const box = await field.boundingBox();
+    check(
+      (await card.boundingBox()).height === cardHeight &&
+        buttonPlacement.join() === (await measure(action)).join() &&
+        initial.width === box.width &&
+        initial.x === box.x &&
+        button.x - box.x - box.width === 12 &&
+        button.height === box.height &&
+        button.y === box.y,
+      phase + ' keeps the card height and aligns the controls with a 12px gap',
+    );
+  };
+  await checkRow('start', 'Idle');
   await instagram.click();
   await cancel('instagram').waitFor();
-  const waiting = await field.boundingBox();
+  await checkRow('cancel', 'Countdown');
   check(
-    buttonSize.join() === (await measure('cancel')).join() &&
-      initial.width === waiting.width &&
-      initial.x === waiting.x,
-    'cancel preserves the button and field geometry',
+    (await waitTime.isVisible()) &&
+      (await field.innerText()).trim() === 'Starts in 10s' &&
+      (await input('instagram').isHidden()) &&
+      (await input('instagram').isDisabled()) &&
+      (await card.locator('.state').innerText()).trim() === 'No active break',
+    'the countdown replaces the duration and unit without changing the badge',
   );
   const scheduled = (await read()).instagramBreak;
   await advance(4000);
@@ -116,10 +136,13 @@ module.exports = async ({ page, check }) => {
   await navigate('timers');
   await page.reload();
   await cancel('instagram').waitFor();
+  await checkRow('cancel', 'Reload during the wait');
   check(
     (await read()).instagramBreak.start === scheduled.start &&
-      /Starts in 6s/.test(await page.locator('#instagram .state').innerText()),
-    'navigation and reload preserve the countdown and its original deadline',
+      (await waitTime.isVisible()) &&
+      (await field.innerText()).trim() === 'Starts in 6s' &&
+      (await card.locator('.state').innerText()).trim() === 'No active break',
+    'navigation and reload preserve the inline countdown and its original deadline',
   );
   await input('linkedin').fill('2');
   await linkedin.click();
@@ -135,8 +158,9 @@ module.exports = async ({ page, check }) => {
   await advance(1);
   await active('instagram').waitFor();
   check(
-    buttonSize.join() === (await measure('stop')).join(),
-    'end break keeps the same button size and right inset',
+    (await waitTime.isHidden()) && (await card.boundingBox()).height === cardHeight &&
+      buttonPlacement.join() === (await measure('stop')).join(),
+    'the active card stays the same height and End break stays aligned with Cancel',
   );
   await advance(3999);
   check(
@@ -175,6 +199,14 @@ module.exports = async ({ page, check }) => {
   await cancel('instagram').click();
   await instagram.waitFor();
   await advance(1);
+  await checkRow('start', 'Cancellation');
+  check(
+    (await waitTime.isHidden()) &&
+      (await input('instagram').isVisible()) &&
+      (await input('instagram').isEnabled()) &&
+      (await field.innerText()).trim() === 'min',
+    'cancelling restores the editable minutes field and its unit',
+  );
   check(
     (await allowance('instagram')) === remaining &&
       (await active('instagram').isHidden()) &&

@@ -46,8 +46,10 @@ module.exports = async ({
       site + ' offers a break directly on the idle card'
     );
     check(
-      (await field.isVisible()) && (await field.isEnabled()) && (await field.inputValue()) === '5',
-      site + ' displays the five-minute preset'
+      (await field.isVisible()) && (await field.isEnabled()) && (await field.inputValue()) === '5' &&
+        (await section.locator('.actions .field .wait-time').isHidden()) &&
+        (await section.locator('.actions .field').innerText()).trim() === 'min',
+      site + ' displays the five-minute preset and unit without a countdown'
     );
   };
   const minute = 60_000;
@@ -86,15 +88,19 @@ module.exports = async ({
   const checkWaiting = async (site, tab) => {
     const section = tab.locator('#' + site);
     await button(site, 'cancel', tab).waitFor({ state: 'visible' });
-    await section
-      .locator('.state')
-      .filter({ hasText: /Starts in (10|[1-9])s/i })
-      .waitFor();
+    const countdown = tab === popup ? '.state' : '.actions .field .wait-time';
+    await section.locator(countdown).filter({ hasText: /Starts in (10|[1-9])s/i }).waitFor();
     check(await button(site, 'stop', tab).isHidden(), site + ' can only be cancelled during the wait');
     if (tab !== popup) {
       check(
-        (await duration(site, tab).isDisabled()) && (await unavailable(button(site, 'start', tab))),
-        site + ' cannot be edited or requested again while waiting'
+        (await section.locator('.state').innerText()).trim() === 'No active break' &&
+          /^Starts in (10|[1-9])s$/.test((await section.locator('.actions .field').innerText()).trim()),
+        site + ' Options shows the countdown in place of the minutes and keeps the idle badge'
+      );
+      check(
+        (await duration(site, tab).isHidden()) && (await duration(site, tab).isDisabled()) &&
+          (await unavailable(button(site, 'start', tab))),
+        site + ' hides and disables the minutes input while waiting'
       );
     }
   };

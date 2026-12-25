@@ -13,7 +13,6 @@ function makeCard(site, signal, pref) {
   const start = actions.querySelector('[data-action=start]');
   const cancel = actions.querySelector('[data-action=cancel]');
   const partial = section.querySelector('.partial');
-  const countdown = section.querySelector('.countdown');
   const track = section.querySelector('progress');
   const output = section.querySelector('output');
   const name = Breaks.sites[site] || site;
@@ -86,9 +85,8 @@ function makeCard(site, signal, pref) {
       minutes.max = Math.ceil(limit / minute);
       actions.hidden = !pending && mode !== 'ready';
       start.hidden = mode !== 'ready';
-      countdown.hidden = !active;
       section.querySelector('.state').hidden = false;
-      if (!pending) Breaks.showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
+      Breaks.showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
       reset();
     }
     if (active) {
