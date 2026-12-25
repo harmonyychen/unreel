@@ -7,10 +7,10 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 Each enabled site gets **30 minutes per day** by default. Each break lasts up to **5 minutes**. When it ends, that site stays blocked for **30 minutes** before you can request another break.
 
 1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
-2. Enter 1–5 minutes on a timer card or keep the prefilled duration. Click **Start break** once to begin a 10-second countdown. Editing the number alone leaves the feed blocked.
-3. The break starts automatically when the countdown ends, even if you close Options. The countdown does not use your daily allowance. Click **Cancel** before it ends to keep the feed blocked and skip the cooldown. Each site has its own timer.
+2. Enter 1–5 minutes on a timer card or keep the prefilled duration. Editing the number alone leaves the site blocked.
+3. Click **Start break**. The break begins immediately across open tabs for that site and ends automatically, even if you close Options.
 
-Click the toolbar icon to see your daily balances, timers and cooldowns. You can also cancel a countdown from the toolbar. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
+Click the toolbar icon to see your daily balances, timers and cooldowns. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
 
 Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps passing even if you leave the site or close Chrome. At local midnight the daily allowance resets. A cooldown continues across midnight, and a break spanning midnight charges each day only for its portion.
 
@@ -27,7 +27,7 @@ A domain entry covers HTTP and HTTPS, including the `www.` alias. Add other subd
 
 Click **Save settings** to apply your changes. Chrome can ask for access to the sites you selected. If you decline, your previous settings stay in effect. To stop blocking an optional site, click **Remove**, then save again. Unreel releases that site's optional access.
 
-A lower limit shortens any pending or active break that no longer fits. Increasing a limit keeps the time you already used and any cooldown. Removing and adding the same site again also preserves its usage and cooldown.
+A lower limit shortens any active break that no longer fits. Increasing a limit keeps the time you already used and any cooldown. Removing and adding the same site again also preserves its usage and cooldown.
 
 ## Install
 
@@ -68,4 +68,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated pages locally. Tests cover editable limits, the 10-second countdown, cancellation, automatic starts with Options closed, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. A separate disposable profile pre-grants the fixture hosts and simulates permission denial and removal. Pixel checks verify that the entire viewport is black over pop-ups, embedded frames and changing page content. The tests exercise Chrome’s dynamic scripts and open tabs without any signed-in accounts.
+Playwright loads the extension in a temporary browser profile and serves simulated pages locally. Tests cover editable limits, immediate starts, early stops, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. A separate disposable profile pre-grants the fixture hosts and simulates permission denial and removal. Pixel checks verify that the entire viewport is black over pop-ups, embedded frames and changing page content. The tests exercise Chrome’s dynamic scripts and open tabs without any signed-in accounts.

@@ -41,20 +41,23 @@ module.exports = (check) => {
   );
   check(status(stopped, stopped.end + cooldownMs).cooldownUntil === 0, 'cooldown clears at its deadline');
 
-  const scheduled = { ...last, requestedAt: start - 10_000 };
-  const pending = status(scheduled, start - 1);
+  const instant = status(last, start);
   check(
-    pending.pending && !pending.active && pending.remaining === 5 * minute && !pending.cooldownUntil,
-    'countdown keeps the full remaining balance until the scheduled start'
+    instant.active && !instant.cooldownUntil && instant.remaining === 5 * minute &&
+      status(last, start + 1).remaining === 5 * minute - 1,
+    'a break starts immediately and charges the first millisecond'
   );
-  check(status(scheduled, start).active, 'scheduled break unlocks at its exact start');
+  const scheduled = { ...last, requestedAt: start - 10_000 };
+  check(status(scheduled, start - 1).invalid && status(last, start - 1).invalid,
+    'future starts cannot grant access');
+  check(status(scheduled, start).active &&
+    status(scheduled, last.end).cooldownUntil === last.end + cooldownMs,
+    'an existing break and its cooldown keep their original deadlines after upgrading');
   check(
     status({ ...scheduled, requestedAt: start - 9999 }, start).invalid &&
       status({ ...scheduled, requestedAt: start - 10_001 }, start).invalid,
-    'invalid countdown durations cannot unlock a feed'
+    'malformed legacy requests cannot unlock a feed'
   );
-  check(status(last, start - 1).invalid, 'legacy records cannot authorize future starts');
-  check(status(scheduled, scheduled.requestedAt - 1).invalid, 'future request timestamps stay blocked');
   const cancelled = { ...last, end: start, cancelled: true };
   check(
     !status(cancelled, start).active &&
@@ -69,11 +72,9 @@ module.exports = (check) => {
     end: midnight + 5000 + 5 * minute,
   };
   check(
-    status(acrossMidnight, midnight - 1).remaining === 5 * minute &&
-      status(acrossMidnight, midnight).pending &&
-      status(acrossMidnight, midnight).remaining === daily &&
+    status(acrossMidnight, acrossMidnight.start).remaining === daily &&
       status(acrossMidnight, acrossMidnight.end).remaining === 25 * minute,
-    'midnight during the countdown resets daily usage and charges the next day only'
+    'an old request across midnight charges only the day the break started'
   );
 
   const overnight = { ...last, start: midnight - 2 * minute, end: midnight + 3 * minute };

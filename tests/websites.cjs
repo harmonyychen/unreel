@@ -306,19 +306,28 @@ module.exports = async (check) => {
     );
     const custom = p.locator('#timers [data-site="example.org"]');
     await custom.locator('[data-action=start]').click();
-    await custom.locator('[data-action=cancel]').waitFor();
-    await display(website, true);
-    await interact(website, true);
+    await custom.locator('[data-action=stop]').waitFor();
+    await display(website, false);
+    await interact(website, false);
+    const started = (await read())['example.orgBreak'];
+    check(
+      started.start <= Date.now() && started.end - started.start === 120_000,
+      'clicking Start break uncovers a custom site immediately for the selected duration',
+    );
     await p.locator('a[href="#settings"]').click();
     await row.locator('input').fill('0');
     await saveOk();
-    check((await read())['example.orgBreak'].cancelled, 'zero cancels a pending break without charging it');
+    await display(website, true);
+    await interact(website, true);
+    const stopped = (await read())['example.orgBreak'];
+    check(stopped.end <= Date.now() && stopped.end < started.end, 'zero ends the active break immediately');
     await row.locator('input').fill('2');
     check(await checkmark.isHidden(), 'editing a saved website limit clears the checkmark');
     await saveOk();
     await p.locator('a[href="#timers"]').click();
-    await custom.locator('[data-action=start]').click();
-    await custom.locator('[data-action=cancel]').waitFor();
+    await custom.locator('.restriction').filter({ hasText: /Request you next break in/ }).waitFor();
+    check(await custom.locator('[data-action=start]').isHidden(), 'raising the cap keeps the cooldown');
+    // Seed a short, independent break for the real-time expiry check.
     await p.evaluate(() => {
       const start = Date.now() - 500;
       return chrome.storage.local.set({

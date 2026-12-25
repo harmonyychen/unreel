@@ -5,9 +5,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
   const minute = 60_000;
   const site = page.locator('#instagram');
   const duration = site.locator('input[type="number"]');
-  const waitTime = site.locator('.actions .field .wait-time');
   const start = site.locator('[data-action=start]');
-  const cancel = site.locator('[data-action=cancel]');
   const stop = site.locator('[data-action=stop]');
   const locked = async () => (await start.isHidden()) && (await duration.isDisabled());
   const advance = (ms) => page.clock.fastForward(ms);
@@ -23,34 +21,18 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         'Options displays the exact 30 seconds left before starting'
       );
     }
-    const balance = await site.locator('.allowance').innerText();
     const clickedAt = await page.evaluate(() => Date.now());
     await start.click();
-    await cancel.waitFor();
-    const pending = await record();
-    check(
-      pending.requestedAt === clickedAt &&
-        pending.start === clickedAt + 10_000 &&
-        (await waitTime.isVisible()) &&
-        (await waitTime.innerText()) === 'Starts in 10s' &&
-        (await site.locator('.state').innerText()).trim() === 'No active break',
-      'one click starts a ten-second countdown inside the minutes field'
-    );
-    await advance(9999);
-    check(
-      (await cancel.isVisible()) &&
-        (await stop.isHidden()) &&
-        (await waitTime.innerText()) === 'Starts in 1s' &&
-        (await site.locator('.allowance').innerText()) === balance,
-      'the last millisecond of waiting is cancellable and free'
-    );
-    await advance(1);
     await stop.waitFor();
+    const current = await record();
     check(
-      (await cancel.isHidden()) && (await waitTime.isHidden()) && (await record()).start === pending.start,
-      'break starts automatically at the saved deadline'
+      current.start === clickedAt &&
+        (await site.locator('.state').innerText()).trim() === 'On break' &&
+        (await site.locator('progress').evaluate((el) => el.position)) === 0 &&
+        (await locked()),
+      'Start break immediately shows the active timer and prevents a second start'
     );
-    return record();
+    return current;
   };
 
   try {
@@ -64,7 +46,10 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         current.end - current.start === 5 * minute && current.spent === (count - 1) * 5 * minute,
         'five-minute break ' + count + ' uses the correct daily balance'
       );
-      await advance(5 * minute);
+      await advance(5 * minute - 1);
+      check(await stop.isVisible(), 'break ' + count + ' lasts the full five minutes');
+      await advance(1);
+      check(await stop.isHidden(), 'break ' + count + ' ends exactly five minutes after the click');
       await advance(30 * minute - 1);
       check(await locked(), 'no early restart at 29:59.999 after break ' + count);
       await advance(1);
@@ -89,7 +74,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         (await start.isEnabled()) &&
         (await duration.isEnabled()) &&
         (await duration.inputValue()) === '5' &&
-        (await cancel.isHidden()),
+        (await stop.isHidden()),
       'midnight restores the inline five-minute preset without starting a break'
     );
 

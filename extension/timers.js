@@ -1,24 +1,24 @@
-// Keep just the most recent break and the time already spent on its request day.
+// Keep just the most recent break and the time already spent that day.
 // No background job is needed when a break, cooldown or calendar day ends.
 globalThis.UnreelTimers ??= (() => {
   'use strict';
 
   const minute = 60_000;
   const maxMinutes = 5;
-  const waitMs = 10_000;
   const dailyMs = 30 * minute;
   const cooldownMs = 30 * minute;
   const key = site => site + 'Break';
 
   function status(record, now = Date.now()) {
     if (record === undefined) return { remaining: dailyMs, active: false, cooldownUntil: 0 };
-    // Older records have no request time and cannot authorize a future start.
+    // Only pre-0.12 records can have a separate request time or cancellation.
+    // Keep their original accounting day, duration and cooldown on upgrade.
     const { site, start, end, spent, requestedAt = start, cancelled } = record || {};
     if (typeof site !== 'string' ||
         (!['instagram', 'linkedin', 'reddit', 'x', 'localhost'].includes(site) && !site.includes('.')) ||
         ![requestedAt, start, end, spent].every(Number.isSafeInteger) ||
-        requestedAt < 0 || requestedAt > now ||
-        (record.requestedAt !== undefined && start - requestedAt !== waitMs) ||
+        requestedAt < 0 || start > now ||
+        (record.requestedAt !== undefined && start - requestedAt !== 10_000) ||
         (cancelled && (start !== end || start !== requestedAt)) ||
         end < start || end - start > maxMinutes * minute ||
         spent < 0 || spent + (end - start) > dailyMs) {
@@ -28,13 +28,11 @@ globalThis.UnreelTimers ??= (() => {
     // Local midnight may be 23 or 25 hours after the previous one. Only the
     // part of an overnight break that falls on the new day counts toward it.
     const midnight = new Date(now).setHours(0, 0, 0, 0);
-    // A countdown spanning midnight must not carry yesterday's usage forward.
     const earlier = requestedAt >= midnight ? spent : 0;
     const elapsed = Math.max(0, Math.min(now, end) - Math.max(start, midnight));
     return {
       remaining: dailyMs - earlier - elapsed,
-      pending: now < start,
-      active: start <= now && now < end,
+      active: now < end,
       cooldownUntil: !cancelled && end <= now && end + cooldownMs > now ? end + cooldownMs : 0,
     };
   }
@@ -77,8 +75,7 @@ globalThis.UnreelTimers ??= (() => {
     return refresh;
   }
 
-  // No Options tab or background worker is needed. Each open site wakes at
-  // its scheduled start and expiry, checking for cancellations and stale tabs.
+  // Storage changes start breaks across tabs. Each tab handles its own expiry.
   function watch(site, changed) {
     let deadline, timeout;
     const refresh = observe(site, apply);
@@ -87,12 +84,11 @@ globalThis.UnreelTimers ??= (() => {
       const now = Date.now();
       const state = status(record, now);
       const next = state.active ? record.end : 0;
-      const boundary = state.pending ? record.start : next;
-      if (boundary) {
+      if (next) {
         timeout = setTimeout(() => {
-          if (Date.now() < boundary) apply(record);
+          if (Date.now() < next) apply(record);
           else refresh();
-        }, Math.min(boundary - now, 15_000));
+        }, Math.min(next - now, 15_000));
       }
       if (deadline === next) return;
       deadline = next;
@@ -100,5 +96,5 @@ globalThis.UnreelTimers ??= (() => {
     }
   }
 
-  return { minute, maxMinutes, waitMs, dailyMs, cooldownMs, key, status, read, observe, watch };
+  return { minute, maxMinutes, dailyMs, cooldownMs, key, status, read, observe, watch };
 })();

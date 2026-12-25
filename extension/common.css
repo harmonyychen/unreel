@@ -65,7 +65,6 @@ h2 { min-width: 0; overflow-wrap: anywhere; }
 .state::before { content: ""; width: 6px; height: 6px; background: url("icons/idle-indicator.svg"); }
 .running .state { background: var(--highlight); color: var(--accent); }
 .running .state::before { background-image: url("icons/active-indicator.svg"); }
-.waiting .state { font-variant-numeric: tabular-nums; }
 button {
   height: var(--control-height);
   min-width: var(--action-width);
@@ -78,13 +77,13 @@ button {
   font: 600 13px/20px Inter, sans-serif;
   cursor: pointer;
 }
-button:is([data-action="stop"], [data-action="cancel"]) {
+button[data-action="stop"] {
   background: var(--surface);
   color: var(--accent);
   border-color: #cedbd0;
 }
 button:enabled:hover { background: #21684d; }
-button:is([data-action="stop"], [data-action="cancel"]):hover { background: var(--highlight); }
+button[data-action="stop"]:hover { background: var(--highlight); }
 button:enabled:active { transform: translateY(1px); }
 button:disabled { background: #536c61; cursor: default; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
@@ -110,7 +109,7 @@ button:disabled { background: #536c61; cursor: default; }
     --outline: #4e695a;
     --warning: #ffada4;
   }
-  button:enabled:not([data-action="stop"], [data-action="cancel"]) { background: var(--accent); color: var(--page); }
-  button:is([data-action="stop"], [data-action="cancel"]) { border-color: var(--outline); }
+  button:enabled:not([data-action="stop"]) { background: var(--accent); color: var(--page); }
+  button[data-action="stop"] { border-color: var(--outline); }
   .state::before, .brand span img { filter: brightness(1.6); }
 }

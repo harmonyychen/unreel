@@ -1,17 +1,16 @@
 'use strict';
 
-const { maxMinutes, minute, waitMs } = UnreelTimers;
+const { maxMinutes, minute } = UnreelTimers;
 const timers = document.querySelector('#timers');
 const settings = document.querySelector('#settings');
 const cards = Breaks.bind(makeCard, Settings.load);
 
-// Editing stays local. A click schedules both boundaries for all open tabs.
+// Editing stays local. Start the break across tabs only on an explicit click.
 function makeCard(site, signal, pref) {
   const section = Breaks.card(site, '#controls', '#timers .cards');
   const actions = section.querySelector('.actions');
   const minutes = actions.querySelector('input');
   const start = actions.querySelector('[data-action=start]');
-  const cancel = actions.querySelector('[data-action=cancel]');
   const partial = section.querySelector('.partial');
   const track = section.querySelector('progress');
   const output = section.querySelector('output');
@@ -33,7 +32,7 @@ function makeCard(site, signal, pref) {
   }
 
   function showRequest() {
-    const ms = mode === 'waiting' ? limit : duration();
+    const ms = duration();
     const invalid = mode === 'ready' && !minutes.validity.valid;
     minutes.setAttribute('aria-invalid', String(invalid));
     partial.textContent = invalid ? 'Enter 0–' + minutes.max + ' whole minutes' :
@@ -44,17 +43,14 @@ function makeCard(site, signal, pref) {
   }
 
   function reset() {
-    const maximum = Math.ceil(limit / minute);
-    minutes.value = mode === 'waiting' ? maximum : Math.min(preset, maximum);
+    minutes.value = Math.min(preset, Math.ceil(limit / minute));
     showRequest();
   }
 
   minutes.addEventListener('input', showRequest);
   start.setAttribute('aria-label', 'Start break for ' + name);
   actions.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    if (mode === 'waiting') cancel.click();
-    else reset();
+    if (event.key === 'Escape') reset();
   });
 
   start.addEventListener('click', async () => {
@@ -62,29 +58,25 @@ function makeCard(site, signal, pref) {
     if (saving || timers.hidden || !ms) return;
     saving = true;
     showRequest();
-    const ok = await Breaks.update(site, (_, state, now) => {
-      if (state.pending || state.active || state.cooldownUntil || ms > state.remaining ||
+    await Breaks.update(site, (_, state, now) => {
+      if (state.active || state.cooldownUntil || ms > state.remaining ||
           !Number.isSafeInteger(ms) || ms <= 0 || ms > maxMinutes * minute) return;
-      const start = now + waitMs;
-      return { site, requestedAt: now, start, end: start + ms, spent: state.used };
+      return { site, start: now, end: now + ms, spent: state.used };
     });
     await refresh();
     saving = false;
     showRequest();
-    if (ok && mode === 'waiting' && !timers.hidden) cancel.focus({ preventScroll: true });
   });
 
-  function render({ pending, active, remaining, cooldownUntil }, record, now) {
-    const next = pending ? 'waiting' : active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
-    const available = pending ? record.end - record.start :
-      next === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
-    // Focus events and countdown ticks must not erase edits on an idle card.
+  function render({ active, remaining, cooldownUntil }, record, now) {
+    const next = active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
+    const available = next === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
+    // Focus events and timer ticks must not erase edits on an idle card.
     if (mode !== next || limit !== available) {
       mode = next;
       limit = available;
       minutes.max = Math.ceil(limit / minute);
-      actions.hidden = !pending && mode !== 'ready';
-      start.hidden = mode !== 'ready';
+      actions.hidden = mode !== 'ready';
       section.querySelector('.state').hidden = false;
       Breaks.showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
       reset();

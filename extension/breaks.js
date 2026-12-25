@@ -21,10 +21,6 @@ const Breaks = (() => {
     return { ...state, limit, used, remaining: Math.max(0, limit - used) };
   }
 
-  function cancelled(site, state, now) {
-    return { site, start: now, end: now, spent: state.used, cancelled: true };
-  }
-
   // Write shortened deadlines with the limits so all content scripts see
   // the same boundaries, even when the Options page is closed right away.
   async function saveLimits(dailyLimits, previous) {
@@ -35,10 +31,8 @@ const Breaks = (() => {
       const record = stored[key(site)];
       if (!record || previous[site] === dailyLimits[site]) continue;
       const state = budget(site, record, now, dailyLimits);
-      if (state.pending && !state.remaining) {
-        changes[key(site)] = cancelled(site, state, now);
-      } else if (state.pending || state.active) {
-        const end = Math.max(now, record.start) + state.remaining;
+      if (state.active) {
+        const end = now + state.remaining;
         if (end < record.end) changes[key(site)] = { ...record, end };
       }
     }
@@ -147,22 +141,11 @@ const Breaks = (() => {
   function watch(section, render, signal) {
     const site = section.dataset.site;
     const name = section.querySelector('h2').textContent.trim();
-    const cancel = section.querySelector('[data-action="cancel"]');
     const stop = section.querySelector('[data-action="stop"]');
     const allowance = section.querySelector('.allowance');
     const restriction = section.querySelector('.restriction');
-    const waitTime = section.querySelector('.wait-time') || section.querySelector('.state span');
     let timer, started;
 
-    cancel.setAttribute('aria-label', 'Cancel countdown for ' + name);
-    cancel.addEventListener('click', () => {
-      const expected = started;
-      update(site, (record, state, now) => {
-        if (!state.pending || record.start !== expected) return;
-        // Retain today's balance without charging a break or a cooldown.
-        return cancelled(site, state, now);
-      });
-    });
     stop.setAttribute('aria-label', 'End break for ' + name);
     stop.addEventListener('click', () => {
       const expected = started;
@@ -176,12 +159,9 @@ const Breaks = (() => {
       clearTimeout(timer);
       const now = Date.now();
       const state = budget(site, record, now);
-      const { remaining, pending, active, cooldownUntil, invalid } = state;
+      const { remaining, active, cooldownUntil, invalid } = state;
       started = record?.start;
-      cancel.hidden = !pending;
       stop.hidden = !active;
-      section.classList.toggle('waiting', !!pending);
-      if (pending) waitTime.textContent = 'Starts in ' + Math.ceil((record.start - now) / 1000) + 's';
       section.classList.toggle('running', active);
 
       const seconds = Math.ceil(remaining / 1000);
@@ -201,7 +181,7 @@ const Breaks = (() => {
       render(state, record, now);
 
       const midnight = new Date(now).setHours(24, 0, 0, 0);
-      const until = pending ? record.start : active ? record.end : remaining && cooldownUntil;
+      const until = active ? record.end : remaining && cooldownUntil;
       const delay = until ? Math.min(1000, until - now) : midnight - now;
       timer = setTimeout(() => paint(record), Math.min(delay, midnight - now));
     }

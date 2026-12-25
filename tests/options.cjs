@@ -1,7 +1,6 @@
 // Called at the end of the simulated day, with the context clock paused.
 module.exports = async ({ page, check }) => {
   const start = (site) => page.locator('#' + site + ' [data-action=start]');
-  const cancel = (site) => page.locator('#' + site + ' [data-action=cancel]');
   const active = (site) => page.locator('#' + site + '.running');
   const allowance = (site) => page.locator('#' + site + ' .allowance').innerText();
   const instagram = start('instagram');
@@ -21,7 +20,6 @@ module.exports = async ({ page, check }) => {
   const read = () => page.evaluate(() => chrome.storage.local.get(null));
   const card = page.locator('#instagram');
   const field = card.locator('.actions .field');
-  const waitTime = field.locator('.wait-time');
   const measure = async (action) => {
     const control = await card.locator('[data-action=' + action + ']').boundingBox();
     const box = await card.boundingBox();
@@ -115,23 +113,21 @@ module.exports = async ({ page, check }) => {
   await advance(minute);
   const idle = await read();
   check(
-    (await cancel('instagram').isHidden()) &&
-      (await cancel('linkedin').isHidden()) &&
-      (await instagram.isEnabled()) &&
+    (await instagram.isEnabled()) &&
       (await linkedin.isEnabled()) &&
       idle.instagramBreak.end === before.instagramBreak.end &&
       !idle.linkedinBreak,
-    'neither a preset nor typing a duration starts a countdown',
+    'editing a duration leaves both sites blocked until Start break is clicked',
   );
   const buttonPlacement = await measure('start');
   const cardHeight = (await card.boundingBox()).height;
   const initial = await field.boundingBox();
-  const checkRow = async (action, phase) => {
-    const button = await card.locator('[data-action=' + action + ']').boundingBox();
+  const checkRow = async (phase) => {
+    const button = await instagram.boundingBox();
     const box = await field.boundingBox();
     check(
       (await card.boundingBox()).height === cardHeight &&
-        buttonPlacement.join() === (await measure(action)).join() &&
+        buttonPlacement.join() === (await measure('start')).join() &&
         initial.width === box.width &&
         initial.x === box.x &&
         button.x - box.x - box.width === 12 &&
@@ -140,68 +136,46 @@ module.exports = async ({ page, check }) => {
       phase + ' keeps the card height and aligns the controls with a 12px gap',
     );
   };
-  await checkRow('start', 'Idle');
+  await checkRow('Idle');
+  const clickedAt = await page.evaluate(() => Date.now());
   await instagram.click();
-  await cancel('instagram').waitFor();
-  await checkRow('cancel', 'Countdown');
+  await active('instagram').waitFor();
+  const first = (await read()).instagramBreak;
   check(
-    (await waitTime.isVisible()) &&
-      (await field.innerText()).trim() === 'Starts in 10s' &&
-      (await input('instagram').isHidden()) &&
-      (await input('instagram').isDisabled()) &&
-      (await card.locator('.state').innerText()).trim() === 'No active break',
-    'the countdown replaces the duration and unit without changing the badge',
+    first.start === clickedAt &&
+      first.end === clickedAt + 4 * minute &&
+      (await field.isHidden()) &&
+      (await card.locator('output').innerText()) === '4:00' &&
+      (await card.locator('.state').innerText()).trim() === 'On break',
+    'the edited duration starts immediately and replaces the input with the running timer',
   );
-  const scheduled = (await read()).instagramBreak;
+  check(
+    (await card.boundingBox()).height === cardHeight &&
+      buttonPlacement.join() === (await measure('stop')).join(),
+    'the active card keeps its height and End break stays aligned with Start break',
+  );
   await advance(4000);
   await navigate('settings');
   await navigate('timers');
   await page.reload();
-  await cancel('instagram').waitFor();
-  await checkRow('cancel', 'Reload during the wait');
+  await active('instagram').waitFor();
   check(
-    (await read()).instagramBreak.start === scheduled.start &&
-      (await waitTime.isVisible()) &&
-      (await field.innerText()).trim() === 'Starts in 6s' &&
-      (await card.locator('.state').innerText()).trim() === 'No active break',
-    'navigation and reload preserve the inline countdown and its original deadline',
+    (await read()).instagramBreak.end === first.end &&
+      (await card.locator('output').innerText()) === '3:56' &&
+      (await allowance('instagram')) === '11m 56s left today',
+    'navigation and reload preserve the deadline and charge the first four seconds',
   );
   await input('linkedin').fill('2');
   await linkedin.click();
-  await cancel('linkedin').waitFor();
-  await advance(5999);
-  check(
-    (await cancel('instagram').isVisible()) &&
-      (await cancel('linkedin').isVisible()) &&
-      (await active('instagram').isHidden()) &&
-      (await active('linkedin').isHidden()),
-    'neither site starts before its own deadline',
-  );
-  await advance(1);
-  await active('instagram').waitFor();
-  check(
-    (await waitTime.isHidden()) && (await card.boundingBox()).height === cardHeight &&
-      buttonPlacement.join() === (await measure('stop')).join(),
-    'the active card stays the same height and End break stays aligned with Cancel',
-  );
-  await advance(3999);
-  check(
-    (await cancel('linkedin').isVisible()) &&
-      (await active('linkedin').isHidden()) &&
-      (await allowance('linkedin')) === '8 min left today',
-    'edited duration is still pending and free at 9,999 ms with Instagram active',
-  );
-  await advance(1);
   await active('linkedin').waitFor();
   const { instagramBreak, linkedinBreak } = await read();
   check(
-    instagramBreak.start === scheduled.start &&
-      instagramBreak.start - instagramBreak.requestedAt === 10_000 &&
-      linkedinBreak.start - linkedinBreak.requestedAt === 10_000 &&
-      linkedinBreak.start - instagramBreak.start === 4000 &&
-      instagramBreak.end - instagramBreak.start === 4 * minute &&
-      linkedinBreak.end - linkedinBreak.start === 2 * minute,
-    'both cards start automatically with their own requested durations',
+    instagramBreak.start === first.start &&
+      instagramBreak.end === first.end &&
+      linkedinBreak.start === clickedAt + 4000 &&
+      linkedinBreak.end - linkedinBreak.start === 2 * minute &&
+      (await page.locator('#linkedin output').innerText()) === '2:00',
+    'LinkedIn starts immediately while Instagram keeps its original timer',
   );
   await advance(minute);
   const progress = await page.locator('#linkedin progress').evaluate((el) => el.position);
@@ -214,27 +188,12 @@ module.exports = async ({ page, check }) => {
   check(await page.locator('#instagram.running').isVisible(), 'shorter break expires independently');
 
   await advance(35 * minute);
-  const remaining = await allowance('instagram');
-  await instagram.click();
-  await cancel('instagram').waitFor();
-  await advance(9999);
-  await cancel('instagram').click();
-  await instagram.waitFor();
-  await advance(1);
-  await checkRow('start', 'Cancellation');
+  await checkRow('After cooldown');
   check(
-    (await waitTime.isHidden()) &&
-      (await input('instagram').isVisible()) &&
-      (await input('instagram').isEnabled()) &&
-      (await field.innerText()).trim() === 'min',
-    'cancelling restores the editable minutes field and its unit',
-  );
-  check(
-    (await allowance('instagram')) === remaining &&
-      (await active('instagram').isHidden()) &&
-      (await page.locator('#instagram .restriction').isHidden()) &&
-      (await cancel('instagram').isHidden()),
-    'cancelling just before the deadline preserves prior usage without a cooldown',
+    (await input('instagram').isEnabled()) &&
+      (await field.innerText()).trim() === 'min' &&
+      (await allowance('instagram')) === '8 min left today',
+    'the editable minutes field returns after cooldown with prior usage preserved',
   );
   await input('instagram').fill('6');
   check(
@@ -243,28 +202,27 @@ module.exports = async ({ page, check }) => {
   );
   await input('instagram').fill('1');
   await instagram.click();
-  await cancel('instagram').waitFor();
-  await advance(10_000);
   await active('instagram').waitFor();
   check(
     (await read()).instagramBreak.spent === 4 * minute,
-    'the replacement break charges no time for the cancelled countdown',
+    'the next break starts with four minutes already spent',
   );
   check((await read()).linkedinBreak.end === linkedinBreak.end, 'an Instagram break leaves LinkedIn alone');
   await advance(55_000);
   await input('linkedin').fill('3');
   await linkedin.click();
-  await cancel('linkedin').waitFor();
+  await active('linkedin').waitFor();
   await advance(5000);
   await page.locator('#instagram .restriction').waitFor();
-  check(await cancel('linkedin').isVisible(), 'expiry on one site preserves the wait on the other');
-  await advance(5000);
-  await active('linkedin').waitFor();
-  check(await page.locator('#instagram .restriction').isVisible(), 'other site stays in cooldown');
+  check(
+    (await active('linkedin').isVisible()) &&
+      (await page.locator('#linkedin output').innerText()) === '2:55',
+    'Instagram enters cooldown while LinkedIn continues uninterrupted',
+  );
 
   // LinkedIn has used two minutes already. A three-minute cap leaves one minute
   // for the active break, including the thirty seconds that just elapsed.
-  await advance(30_000);
+  await advance(25_000);
   await navigate('settings');
   await saveLimits(0, 3);
   await navigate('timers');
@@ -317,4 +275,29 @@ module.exports = async ({ page, check }) => {
       (await allowance('linkedin')) === '30 min left today',
     'zero blocks breaks even after midnight without reducing the other site’s budget',
   );
+
+  // A stop during the first second must count as an early end everywhere.
+  const other = await page.context().newPage();
+  try {
+    other.setDefaultTimeout(3000);
+    await other.goto(page.url());
+    await other.locator('#linkedin [data-action=start]').waitFor();
+    await linkedin.click();
+    const stop = other.locator('#linkedin [data-action=stop]');
+    await stop.waitFor();
+    await advance(500);
+    await stop.click();
+    for (const tab of [page, other]) {
+      await tab.locator('#linkedin .restriction').filter({ hasText: /30:00/ }).waitFor();
+    }
+    const ended = (await read()).linkedinBreak;
+    check(
+      ended.end - ended.start === 500 &&
+        (await linkedin.isHidden()) &&
+        (await stop.isHidden()),
+      'ending a break in another tab after half a second records usage and starts cooldown in both tabs',
+    );
+  } finally {
+    await other.close();
+  }
 };
