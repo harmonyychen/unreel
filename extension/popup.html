@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Unreel status</title>
+  <title>Break timers · Unreel</title>
   <link rel="stylesheet" href="common.css">
   <link rel="stylesheet" href="popup.css">
   <script defer src="timers.js"></script>
@@ -14,15 +14,22 @@
   <h1 class="brand"><span><img src="icons/unreel-mark.svg" alt=""></span>Unreel</h1>
   <main class="cards"></main>
   <p id="error" role="alert" hidden>Couldn’t save the change. Try again.</p>
-  <footer>To start a break, right-click Unreel and choose <strong>Options</strong>.</footer>
-  <template id="status">
+  <template id="controls">
     <section>
       <div class="heading">
         <h2><span class="tile"><img alt=""></span></h2>
-        <div class="state" role="status"><span>Blocked</span></div>
+        <div class="state" role="status" hidden><span>Blocked</span></div>
       </div>
       <span class="allowance"></span>
-      <output aria-live="off" hidden></output>
+      <div class="countdown"><output aria-live="off">0:00</output> left</div>
+      <span class="partial" role="status" hidden></span>
+      <div class="actions" hidden>
+        <label class="field">
+          <input type="number" inputmode="numeric" min="0" max="5" step="1" disabled>
+          <span class="unit">min</span>
+        </label>
+        <button data-action="start" disabled>Start break</button>
+      </div>
       <button data-action="stop" hidden>End break</button>
       <div class="restriction" hidden></div>
     </section>

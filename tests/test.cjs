@@ -113,7 +113,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         manifest.permissions?.join(',') === 'storage,scripting' &&
         manifest.optional_host_permissions?.join(',') === '*://*/*' &&
         !manifest.host_permissions,
-      'status popup and separate Options page with no extra required hosts'
+      'break timer popup and separate Options page with no extra required hosts'
     );
     await go(base + '/test/');
     await p.waitForLoadState();

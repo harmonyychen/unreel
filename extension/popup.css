@@ -3,14 +3,15 @@ body { width: 356px; padding: 16px; }
 .cards { gap: 10px; }
 section {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) var(--action-width);
   align-items: center;
   padding: 16px;
   gap: var(--control-gap);
 }
-.heading, .allowance, .restriction { grid-column: 1 / -1; }
+.heading, .allowance, .partial, .actions, .restriction { grid-column: 1 / -1; }
 h2 { font-size: 16px; gap: 9px; }
 .tile { width: 34px; height: 34px; border-radius: 10px; }
-.allowance { font-size: 12px; }
-output { font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.6px; }
-footer { color: var(--muted); text-align: center; font-size: 12px; margin-top: 16px; }
+.allowance, .countdown { color: var(--muted); font-size: 12px; }
+section:not(.running) .countdown { display: none; }
+.restriction { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-height: var(--control-height); }
+output { color: var(--ink); font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.6px; }

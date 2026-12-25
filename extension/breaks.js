@@ -2,7 +2,7 @@
 const Breaks = (() => {
   'use strict';
 
-  const { key, observe, status, dailyMs, minute } = UnreelTimers;
+  const { key, observe, status, dailyMs, minute, maxMinutes } = UnreelTimers;
   const error = document.querySelector('#error');
 
   const sites = { instagram: 'Instagram Reels', linkedin: 'LinkedIn Posts', reddit: 'Reddit', x: 'X' };
@@ -40,7 +40,7 @@ const Breaks = (() => {
   }
 
   // Settings changes also apply to an open popup or second Options tab.
-  function bind(create, settingsChanged = () => {}) {
+  function bind(settingsChanged = () => {}) {
     const cards = new Map();
     let revision = 0;
     async function sync() {
@@ -65,7 +65,7 @@ const Breaks = (() => {
             continue;
           }
           const controller = new AbortController();
-          const card = create(site, controller.signal, breakDefaults?.[site]);
+          const card = makeCard(site, controller.signal, breakDefaults?.[site]);
           cards.set(site, { ...card, controller });
         }
         const container = cards.get('instagram').section.parentNode;
@@ -85,9 +85,9 @@ const Breaks = (() => {
     return cards;
   }
 
-  function card(site, template, container) {
+  function card(site) {
     const id = site.includes('.') ? 'custom:' + site : site;
-    const section = document.querySelector(template).content.firstElementChild.cloneNode(true);
+    const section = document.querySelector('#controls').content.firstElementChild.cloneNode(true);
     section.dataset.site = site;
     section.id = id;
     const title = section.querySelector('h2');
@@ -100,7 +100,7 @@ const Breaks = (() => {
       title.append(site);
     }
     section.setAttribute('aria-labelledby', title.id);
-    document.querySelector(container).append(section);
+    document.querySelector('.cards').append(section);
     return section;
   }
 
@@ -174,7 +174,7 @@ const Breaks = (() => {
         restriction.textContent = 'Daily limit reached. Time resets at midnight.';
       } else if (cooldownUntil) {
         if (!restriction.firstElementChild) {
-          restriction.replaceChildren('Request you next break in ', document.createElement('span'));
+          restriction.replaceChildren('Request your next break in ', document.createElement('span'));
         }
         restriction.firstElementChild.textContent = clock(cooldownUntil - now);
       } else restriction.textContent = '';
@@ -189,5 +189,94 @@ const Breaks = (() => {
     return observe(site, paint, signal);
   }
 
-  return { sites, defaults, optional, lock, saveLimits, bind, card, clock, showStatus, update, watch };
+  // Editing stays local. Start the break across tabs only on an explicit click.
+  function makeCard(site, signal, pref) {
+    const section = card(site);
+    const actions = section.querySelector('.actions');
+    const minutes = actions.querySelector('input');
+    const start = actions.querySelector('[data-action=start]');
+    const partial = section.querySelector('.partial');
+    const track = section.querySelector('progress');
+    const output = section.querySelector('output');
+    const name = sites[site] || site;
+    partial.id = section.id + '-hint';
+    minutes.setAttribute('aria-label', name + ' duration in minutes');
+    minutes.setAttribute('aria-describedby', partial.id);
+    minutes.title = 'Choose 1–5 minutes. Zero keeps this site blocked.';
+    minutes.addEventListener('focus', () => minutes.select());
+
+    // Retain any preset saved before the daily limit editor was introduced.
+    const valid = Number.isInteger(pref?.minutes) && pref.minutes >= 0 && pref.minutes <= maxMinutes;
+    const preset = pref?.selected === false ? 0 : valid ? pref.minutes : maxMinutes;
+    let mode, limit = 0, saving = false;
+
+    function duration() {
+      if (mode !== 'ready' || !minutes.validity.valid || !minutes.valueAsNumber) return 0;
+      return Math.min(minutes.valueAsNumber * minute, limit);
+    }
+
+    function showRequest() {
+      const ms = duration();
+      const invalid = mode === 'ready' && !minutes.validity.valid;
+      minutes.setAttribute('aria-invalid', String(invalid));
+      partial.textContent = invalid ? 'Enter 0–' + minutes.max + ' whole minutes' :
+        ms % minute ? 'Limited to ' + clock(ms, true) + ' left today' : '';
+      partial.hidden = !partial.textContent;
+      minutes.disabled = saving || mode !== 'ready';
+      start.disabled = minutes.disabled || !ms;
+    }
+
+    function reset() {
+      minutes.value = Math.min(preset, Math.ceil(limit / minute));
+      showRequest();
+    }
+
+    minutes.addEventListener('input', showRequest);
+    start.setAttribute('aria-label', 'Start break for ' + name);
+    actions.addEventListener('keydown', event => {
+      if (event.key === 'Escape') reset();
+    });
+
+    start.addEventListener('click', async () => {
+      const ms = duration();
+      if (saving || !ms || section.closest('[hidden]')) return;
+      saving = true;
+      showRequest();
+      await update(site, (_, state, now) => {
+        if (state.active || state.cooldownUntil || ms > state.remaining ||
+            !Number.isSafeInteger(ms) || ms <= 0 || ms > maxMinutes * minute) return;
+        return { site, start: now, end: now + ms, spent: state.used };
+      });
+      await refresh();
+      saving = false;
+      showRequest();
+    });
+
+    function render({ active, remaining, cooldownUntil }, record, now) {
+      const next = active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
+      const available = next === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
+      // Focus events and timer ticks must not erase edits on an idle card.
+      if (mode !== next || limit !== available) {
+        mode = next;
+        limit = available;
+        minutes.max = Math.ceil(limit / minute);
+        actions.hidden = mode !== 'ready';
+        section.querySelector('.state').hidden = false;
+        showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
+        reset();
+      }
+      if (active) {
+        output.value = clock(record.end - now, true);
+        if (track) {
+          track.max = record.end - record.start;
+          track.value = now - record.start;
+        }
+      }
+    }
+
+    const refresh = watch(section, render, signal);
+    return { section, refresh, reset };
+  }
+
+  return { sites, defaults, optional, lock, saveLimits, bind };
 })();

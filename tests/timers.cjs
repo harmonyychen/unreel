@@ -1,4 +1,4 @@
-// Options starts breaks immediately. Both views can end them early.
+// Options and the toolbar share active breaks, cooldowns and daily budgets.
 module.exports = async ({
   p,
   ctx,
@@ -55,7 +55,7 @@ module.exports = async ({
   const minute = 60_000;
   const cooldown = 30 * minute;
   const sites = ['instagram', 'linkedin'];
-  const cooling = /Request you next break in (30:00|29:\d{2})/;
+  const cooling = /Request your next break in (30:00|29:\d{2})/;
   const record = (site) =>
     options.evaluate(async (key) => (await chrome.storage.local.get(key))[key], site + 'Break');
   const seed = (value) =>
@@ -65,8 +65,11 @@ module.exports = async ({
       const section = tab.locator('#' + site);
       await section.locator('.restriction').filter({ hasText: pattern }).waitFor({ state: 'visible' });
       check(await section.locator('.allowance').isVisible(), site + ' shows its daily allowance');
+      check(
+        (await locked(site, tab)) && (await section.locator('.state').innerText()).trim() === 'Blocked',
+        site + ' cannot start a restricted break in ' + (tab === popup ? 'the toolbar' : 'Options')
+      );
     }
-    check(await locked(site), site + ' cannot start a break while restricted');
   };
   // Shift only the previous timestamps. Let the final second of the cooldown expire normally.
   const finishCooldown = async (ended) => {
@@ -74,16 +77,13 @@ module.exports = async ({
     const end = Date.now() - cooldown + 1300;
     await seed({ site, start: end - (ended.end - ended.start), end, spent: ended.spent });
     await delay(100);
-    check(await locked(site), site + ' cannot start during a partial cooldown');
-    await checkIdle(site);
-    check(Date.now() >= end + cooldown, site + ' cooldown lasts 30 minutes after the actual end');
-  };
-  const checkToolbar = async (state) => {
-    const editors = popup.locator(
-      'input, select, textarea, [contenteditable="true"], [role="slider"], a[href], ' +
-        ':is(button, [role="button"]):not([data-action="stop"])'
+    check(
+      (await locked(site)) && (await locked(site, popup)),
+      site + ' cannot start in either view during a partial cooldown'
     );
-    check((await editors.count()) === 0, 'toolbar offers no way to start a break ' + state);
+    await checkIdle(site);
+    await checkIdle(site, popup);
+    check(Date.now() >= end + cooldown, site + ' cooldown lasts 30 minutes after the actual end');
   };
   const checkActive = async (site, tab) => {
     await button(site, 'stop', tab).waitFor({ state: 'visible' });
@@ -95,14 +95,14 @@ module.exports = async ({
     const label = tab === popup ? 'toolbar' : 'Options';
     const text = await output.first().innerText();
     check(/\d+:\d{2}/.test(text), site + ' shows the remaining break time in ' + label);
+    check(await locked(site, tab), site + ' active break cannot be extended in ' + label);
     if (tab !== popup) {
-      check(await locked(site, tab), site + ' active break cannot be extended in Options');
       check(await tab.locator('#' + site + ' .track').isVisible(), site + ' shows progress while active');
     }
   };
-  const startBreak = async (site, minutes) => {
-    const field = duration(site);
-    const action = button(site, 'start');
+  const startBreak = async (site, minutes, source = options) => {
+    const field = duration(site, source);
+    const action = button(site, 'start', source);
     const previous = await record(site);
     if ((await field.inputValue()) !== String(minutes)) await field.fill(String(minutes));
     check(Number(await field.inputValue()) === minutes, site + ' accepts ' + minutes + ' min');
@@ -122,7 +122,8 @@ module.exports = async ({
         active.start <= Date.now() &&
         !('requestedAt' in active) &&
         active.end - active.start === minutes * minute,
-      site + ' starts immediately for the full selected duration',
+      site + ' starts immediately from ' + (source === popup ? 'the toolbar' : 'Options') +
+        ' for the full selected duration',
       active
     );
     const midnight = new Date(active.start).setHours(0, 0, 0, 0);
@@ -156,7 +157,6 @@ module.exports = async ({
       site + ' early stop retains elapsed time and refunds the unused interval',
       ended
     );
-    await checkToolbar('after stopping ' + site);
     await restricted(site, cooling);
     return ended;
   };
@@ -189,15 +189,15 @@ module.exports = async ({
     options = await openPage(optionsURL);
     popup = await openPage(popupURL);
     await feeds(false, false);
-    await checkToolbar('while blocked');
+    check((await popup.locator('footer, progress').count()) === 0, 'toolbar omits setup instructions and tracks');
     for (const site of sites) {
       for (const tab of [popup, options]) {
         const allowance = tab.locator('#' + site + ' .allowance');
         await allowance.filter({ hasText: /30 min left today/ }).waitFor({ state: 'visible' });
+        await checkIdle(site, tab);
+        const bounds = await duration(site, tab).evaluate((el) => [el.min, el.max, el.step || '1', el.value]);
+        check(bounds.join(',') === '0,5,1,5', site + ' starts at five with one-minute steps', bounds);
       }
-      await checkIdle(site);
-      const bounds = await duration(site).evaluate((el) => [el.min, el.max, el.step || '1', el.value]);
-      check(bounds.join(',') === '0,5,1,5', site + ' starts at five with one-minute steps', bounds);
       const field = await duration(site).boundingBox();
       const action = await button(site, 'start').boundingBox();
       check(
@@ -215,6 +215,21 @@ module.exports = async ({
         (await button(site, 'cancel').count()) === 0 && (await button(site, 'cancel', popup).count()) === 0,
         site + ' has no countdown cancellation controls'
       );
+    }
+
+    for (const tab of [options, popup]) {
+      await tab.emulateMedia({ colorScheme: 'dark' });
+      try {
+        const light = await tab.locator('#instagram').evaluate((card) =>
+          matchMedia('(prefers-color-scheme: dark)').matches &&
+          getComputedStyle(document.documentElement).backgroundColor === 'rgb(245, 248, 244)' &&
+          getComputedStyle(card).backgroundColor === 'rgb(255, 255, 255)' &&
+          getComputedStyle(card.querySelector('[data-action=stop]')).color === 'rgb(23, 77, 57)'
+        );
+        check(light, (tab === options ? 'Options' : 'Toolbar') + ' keeps the light palette in dark mode');
+      } finally {
+        await tab.emulateMedia({ colorScheme: null });
+      }
     }
 
     check(
@@ -250,7 +265,15 @@ module.exports = async ({
     await duration('linkedin').fill('2');
     await duration('linkedin').fill('0');
 
-    const instagram = await startBreak('instagram', 1);
+    await duration('instagram', popup).fill('6');
+    check(await button('instagram', 'start', popup).isDisabled(), 'toolbar rejects a six-minute break');
+    await duration('instagram', popup).fill('1');
+    check(
+      !(await record('instagram')) && (await duration('instagram').inputValue()) === '0',
+      'editing the toolbar leaves the site blocked and the Options field unchanged'
+    );
+    await feeds(false, false);
+    const instagram = await startBreak('instagram', 1, popup);
     await feeds(true, false);
     check(
       (await duration('linkedin').inputValue()) === '0' &&
@@ -284,7 +307,6 @@ module.exports = async ({
     for (const tab of [options, otherOptions, popup]) {
       for (const site of sites) await checkActive(site, tab);
     }
-    await checkToolbar('during active breaks');
     check((await record('instagram')).end === instagram.end, 'reopening keeps the Instagram deadline');
     check((await record('linkedin')).end === linkedin.end, 'reopening keeps the LinkedIn deadline');
     check(
@@ -311,7 +333,7 @@ module.exports = async ({
     await feeds(true, false);
     check((await record('instagram')).end === restarted.end, 'Options stop preserves the Instagram deadline');
     await finishCooldown(ended);
-    const linkedinAgain = await startBreak('linkedin', 5);
+    const linkedinAgain = await startBreak('linkedin', 5, popup);
     await feeds(true, true);
 
     // Move both real breaks near their deadlines. No extension UI is open at expiry.
@@ -348,7 +370,6 @@ module.exports = async ({
     await home('expiry blocks in-page navigation to Reels');
     await go(permalink);
     await home('expiry blocks a fresh direct Reel URL');
-    await checkToolbar('after expiry');
     for (const site of sites) {
       check(await button(site, 'stop').isHidden(), site + ' expired break stays over on reopening');
       check(await button(site, 'stop', popup).isHidden(), site + ' toolbar stays blocked after expiry');
@@ -365,12 +386,12 @@ module.exports = async ({
       await seed({ site, start, end, spent: 30 * minute - (end - start) });
       await restricted(site, /Daily limit reached.*midnight/i);
       await checkIdle(other);
+      await checkIdle(other, popup);
       check(
         /30/.test(await options.locator('#' + other + ' .allowance').innerText()),
         other + ' retains its own daily allowance'
       );
     }
-    await checkToolbar('at the daily limit');
 
     const now = Date.now();
     await seed({ site: 'instagram', start: now, end: now + 6 * minute, spent: 0 });

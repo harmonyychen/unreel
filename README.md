@@ -6,11 +6,11 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 
 Each enabled site gets **30 minutes per day** by default. Each break lasts up to **5 minutes**. When it ends, that site stays blocked for **30 minutes** before you can request another break.
 
-1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
+1. Click **Unreel** in the Chrome toolbar or find it in the **Extensions** menu.
 2. Enter 1–5 minutes on a timer card or keep the prefilled duration. Editing the number alone leaves the site blocked.
-3. Click **Start break**. The break begins immediately across open tabs for that site and ends automatically, even if you close Options.
+3. Click **Start break**. The break begins immediately across open tabs for that site and ends automatically, even if you close the popup.
 
-Click the toolbar icon to see your daily balances, timers and cooldowns. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
+The toolbar popup and **Options** share the same timers, daily balances and cooldowns. You can start or end a break in either view. **End break** blocks that site immediately, saves unused time and starts its full cooldown.
 
 Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps passing even if you leave the site or close Chrome. At local midnight the daily allowance resets. A cooldown continues across midnight, and a break spanning midnight charges each day only for its portion.
 
@@ -19,7 +19,7 @@ Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps pa
 Right-click Unreel, choose **Options**, then open **Settings**. Set the **Daily break limits** to 0–30 whole minutes per site. Zero keeps breaks off every day. A limit below 5 minutes also shortens the longest available break.
 
 - **Instagram Reels** and **LinkedIn Posts** filter just the feeds by default.
-- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. After saving, Unreel covers the entire page in opaque black. Start a break from Unreel’s Options to uncover the page. The cover returns when the break ends.
+- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. After saving, Unreel covers the entire page in opaque black. Start a break from the popup or Options to uncover the page. The cover returns when the break ends.
 - You can add `instagram.com` or `linkedin.com` to cover the entire site, including messages. Those entries have separate timers. The original Reels and Posts filters still apply during a website break.
 - Existing `reddit.com` and `x.com` entries now cover every page on those sites, including discussions, messages and profiles. Their saved limits and cooldowns are retained.
 

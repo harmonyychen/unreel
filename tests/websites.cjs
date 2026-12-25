@@ -301,12 +301,24 @@ module.exports = async (check) => {
     check(order.join() === 'instagram,linkedin,reddit,x,example.org', 'timers follow the settings order');
     check(
       (await p.locator('#reddit input').inputValue()) === '4' &&
-        (await p.locator('#x [data-action=start]').isHidden()),
+        (await popup.locator('#reddit input').inputValue()) === '4' &&
+        (await p.locator('#x [data-action=start]').isHidden()) &&
+        (await popup.locator('#x [data-action=start]').isHidden()),
       'per-site settings apply in popup and timers',
     );
     const custom = p.locator('#timers [data-site="example.org"]');
+    const popupSite = popup.locator('section[data-site="example.org"]');
+    const checkCooldown = async (label) => {
+      for (const card of [custom, popupSite]) {
+        await card.locator('.restriction').filter({ hasText: /Request your next break in/ }).waitFor();
+        check(
+          await card.locator('[data-action=start]').isHidden(),
+          label + ' in ' + (card === custom ? 'Options' : 'the popup'),
+        );
+      }
+    };
     await custom.locator('[data-action=start]').click();
-    await custom.locator('[data-action=stop]').waitFor();
+    for (const card of [custom, popupSite]) await card.locator('[data-action=stop]').waitFor();
     await display(website, false);
     await interact(website, false);
     const started = (await read())['example.orgBreak'];
@@ -317,6 +329,8 @@ module.exports = async (check) => {
     await p.locator('a[href="#settings"]').click();
     await row.locator('input').fill('0');
     await saveOk();
+    await popupSite.locator('.restriction').filter({ hasText: /Breaks are off/ }).waitFor();
+    check(await popupSite.locator('[data-action=start]').isHidden(), 'zero disables popup breaks');
     await display(website, true);
     await interact(website, true);
     const stopped = (await read())['example.orgBreak'];
@@ -325,17 +339,37 @@ module.exports = async (check) => {
     check(await checkmark.isHidden(), 'editing a saved website limit clears the checkmark');
     await saveOk();
     await p.locator('a[href="#timers"]').click();
-    await custom.locator('.restriction').filter({ hasText: /Request you next break in/ }).waitFor();
-    check(await custom.locator('[data-action=start]').isHidden(), 'raising the cap keeps the cooldown');
-    // Seed a short, independent break for the real-time expiry check.
-    await p.evaluate(() => {
-      const start = Date.now() - 500;
-      return chrome.storage.local.set({
-        'example.orgBreak': { site: 'example.org', start, end: start + 3000, spent: 0 },
-      });
-    });
+    await checkCooldown('raising the cap keeps the cooldown');
+
+    // Begin an independent break from the popup, then shorten its deadline
+    // so the real-time expiry test runs in a few seconds.
+    await p.evaluate(() => chrome.storage.local.remove('example.orgBreak'));
+    const minutes = popupSite.locator('input[type=number]');
+    const startButton = popupSite.locator('[data-action=start]');
+    await minutes.waitFor();
+    check((await minutes.inputValue()) === '2', 'the popup defaults to the custom daily limit');
+    await minutes.fill('3');
+    check(await startButton.isDisabled(), 'the popup rejects durations above the daily limit');
+    await minutes.fill('1');
+    await display(website, true);
+    await startButton.click();
+    for (const card of [custom, popupSite]) {
+      await card.locator('[data-action=stop]').waitFor();
+      check(await card.locator('[data-action=start]').isHidden(), 'an active break cannot be extended');
+    }
+    const active = (await read())['example.orgBreak'];
+    check(active.end - active.start === 60_000, 'the popup starts the selected one-minute break');
     await display(website, false);
     await interact(website, false);
+    await popup.reload();
+    await popupSite.locator('[data-action=stop]').waitFor();
+    check((await read())['example.orgBreak'].end === active.end, 'reopening preserves the popup deadline');
+    await p.evaluate(
+      (record) => chrome.storage.local.set({
+        'example.orgBreak': { ...record, end: Date.now() + 2500 },
+      }),
+      active,
+    );
     await playMedia(website);
     await checkMedia(website, false, 'media plays throughout the site during a break');
     await display(x, true);
@@ -343,10 +377,7 @@ module.exports = async (check) => {
     await display(website, true);
     await interact(website, true);
     await checkMedia(website, true, 'expiry pauses previously playing media throughout the site');
-    await custom
-      .locator('.restriction')
-      .filter({ hasText: /Request you next break in/ })
-      .waitFor();
+    await checkCooldown('expiry enforces the cooldown');
     await p.locator('a[href="#settings"]').click();
     await customRow('reddit').locator('.remove').click();
     await saveOk();
@@ -378,11 +409,7 @@ module.exports = async (check) => {
     await display(website, true);
     await interact(website, true);
     await p.locator('a[href="#timers"]').click();
-    await custom
-      .locator('.restriction')
-      .filter({ hasText: /Request you next break in/ })
-      .waitFor();
-    check(await custom.locator('[data-action=start]').isHidden(), 'removing and re-adding keeps cooldown');
+    await checkCooldown('removing and re-adding keeps cooldown');
 
     // Default feed filters and optional whole-domain blocking are independent.
     await p.locator('a[href="#settings"]').click();

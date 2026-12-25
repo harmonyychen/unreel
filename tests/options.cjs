@@ -248,7 +248,7 @@ module.exports = async ({ page, check }) => {
   ]) {
     await page
       .locator('#' + site + ' .restriction')
-      .filter({ hasText: /Request you next break in/ })
+      .filter({ hasText: /Request your next break in/ })
       .waitFor();
     check(
       (await start(site).isHidden()) && (await allowance(site)) === left + ' min left today',
