@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="options.css">
   <script defer src="timers.js"></script>
   <script defer src="breaks.js"></script>
+  <script defer src="websites.js"></script>
+  <script defer src="settings.js"></script>
   <script defer src="options.js"></script>
 </head>
 <body>
@@ -27,12 +29,30 @@
       <div class="cards"></div>
     </div>
     <form id="settings" hidden>
-      <header>
-        <h1>Settings</h1>
+      <header><h1>Settings</h1></header>
+      <section aria-labelledby="daily-heading">
+        <h2 id="daily-heading">Daily break limits</h2>
+        <div id="platforms"></div>
+      </section>
+      <section aria-labelledby="custom-heading">
+        <h2 id="custom-heading">Custom websites</h2>
+        <div id="websites"></div>
+        <div class="website-form">
+          <label for="website">Website
+            <input id="website" class="field" type="text" placeholder="example.com" autocomplete="off"
+                   spellcheck="false" autocapitalize="none" inputmode="url">
+          </label>
+          <label for="website-limit">Max per day
+            <span class="field"><input type="number" id="website-limit" min="0" max="30" step="1"
+                   inputmode="numeric" value="30">min</span>
+          </label>
+          <button type="button" id="add"><span aria-hidden="true">+</span> Add website</button>
+        </div>
+      </section>
+      <footer>
         <button id="save" disabled>Save settings</button>
-      </header>
-      <div class="cards"></div>
-      <p id="saved" role="status"></p>
+        <span id="saved" role="status"></span>
+      </footer>
     </form>
     <p id="error" role="alert" hidden>Couldn’t save the change. Try again.</p>
   </main>
@@ -61,15 +81,15 @@
       <div class="restriction" hidden></div>
     </section>
   </template>
-  <template id="defaults">
-    <section>
-      <h2><span class="tile"><img alt=""></span></h2>
-      <label class="duration">
-        Default duration
-        <span class="field"><input type="number" required inputmode="numeric" min="0" max="5" step="1" value="0">min</span>
+  <template id="limit-row">
+    <div class="limit-row">
+      <label class="site-name"><span class="tile"><img alt=""></span></label>
+      <label class="toggle"><input type="checkbox" role="switch"><span></span></label>
+      <label class="field">
+        <input type="number" required inputmode="numeric" min="0" max="30" step="1" value="30">min
       </label>
-      <label class="selection"><input type="checkbox">Prefill this duration</label>
-    </section>
+      <button type="button" class="remove">Remove</button>
+    </div>
   </template>
 </body>
 </html>

@@ -110,9 +110,10 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       manifest.action.default_popup === 'popup.html' &&
         manifest.options_page === 'options.html' &&
         !manifest.background &&
-        manifest.permissions?.join(',') === 'storage' &&
+        manifest.permissions?.join(',') === 'storage,scripting' &&
+        manifest.optional_host_permissions?.join(',') === '*://*/*' &&
         !manifest.host_permissions,
-      'status popup and separate Options page with only local storage permission'
+      'status popup and separate Options page with no extra required hosts'
     );
     await go(base + '/test/');
     await p.waitForLoadState();
@@ -345,6 +346,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       optionsURL,
     });
     await require('./day.cjs')({ ctx, optionsURL, check });
+    await require('./websites.cjs')(check);
     check(!requests.length, 'no background resource requests', requests);
   } finally {
     console.log({ passed, failures });

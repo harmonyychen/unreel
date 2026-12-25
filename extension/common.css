@@ -44,7 +44,11 @@ section {
 }
 .heading { width: 100%; justify-content: space-between; gap: 10px; }
 h2 { gap: 11px; font: 600 17px/24px Inter, sans-serif; letter-spacing: -0.3px; }
-.tile { width: 40px; height: 40px; }
+.tile { width: 40px; height: 40px; background: var(--highlight); color: var(--accent); }
+.tile[data-initial]::before { content: attr(data-initial); }
+h2 { min-width: 0; overflow-wrap: anywhere; }
+[data-site="reddit"] .tile { background: #fcece5; }
+[data-site="x"] .tile { background: #eef0ee; }
 [data-site="instagram"] .tile { background: #f8eaf2; }
 [data-site="linkedin"] .tile { background: #e6f0fa; }
 .state {

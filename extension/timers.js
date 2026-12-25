@@ -1,6 +1,6 @@
 // Keep just the most recent break and the time already spent on its request day.
 // No background job is needed when a break, cooldown or calendar day ends.
-const UnreelTimers = (() => {
+globalThis.UnreelTimers ??= (() => {
   'use strict';
 
   const minute = 60_000;
@@ -14,7 +14,8 @@ const UnreelTimers = (() => {
     if (record === undefined) return { remaining: dailyMs, active: false, cooldownUntil: 0 };
     // Older records have no request time and cannot authorize a future start.
     const { site, start, end, spent, requestedAt = start, cancelled } = record || {};
-    if ((site !== 'instagram' && site !== 'linkedin') ||
+    if (typeof site !== 'string' ||
+        (!['instagram', 'linkedin', 'reddit', 'x'].includes(site) && !site.includes('.')) ||
         ![requestedAt, start, end, spent].every(Number.isSafeInteger) ||
         requestedAt < 0 || requestedAt > now ||
         (record.requestedAt !== undefined && start - requestedAt !== waitMs) ||
@@ -44,7 +45,7 @@ const UnreelTimers = (() => {
     return value === undefined || value?.site === site ? value : null;
   }
 
-  function observe(site, changed) {
+  function observe(site, changed, signal) {
     const name = key(site);
     let revision = 0;
     async function refresh() {
@@ -55,21 +56,23 @@ const UnreelTimers = (() => {
       } catch {
         value = null; // Storage unavailable. Keep the feeds blocked.
       }
-      if (request === revision) changed(value);
+      if (request === revision && !signal?.aborted) changed(value);
     }
-    chrome.storage.onChanged.addListener((changes, area) => {
+    function receive(changes, area) {
       if (area !== 'local' || !changes[name]) return;
       revision++;
       const value = changes[name].newValue;
       changed(value === undefined || value?.site === site ? value : null);
-    });
+    }
+    chrome.storage.onChanged.addListener(receive);
+    signal?.addEventListener('abort', () => chrome.storage.onChanged.removeListener(receive));
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) refresh();
-    });
+    }, { signal });
     window.addEventListener('pageshow', event => {
       if (event.persisted) refresh();
-    });
-    window.addEventListener('focus', refresh);
+    }, { signal });
+    window.addEventListener('focus', refresh, { signal });
     refresh();
     return refresh;
   }

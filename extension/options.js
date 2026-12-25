@@ -1,21 +1,13 @@
 'use strict';
 
-const { maxMinutes, minute, dailyMs, waitMs } = UnreelTimers;
+const { maxMinutes, minute, waitMs } = UnreelTimers;
 const timers = document.querySelector('#timers');
 const settings = document.querySelector('#settings');
-const save = document.querySelector('#save');
-const saved = document.querySelector('#saved');
-const error = document.querySelector('#error');
-const cards = Object.keys(Breaks.sites).map(makeCard);
+const cards = Breaks.bind(makeCard, Settings.load);
 
 // Editing stays local. A click schedules both boundaries for all open tabs.
-function makeCard(site) {
+function makeCard(site, signal, pref) {
   const section = Breaks.card(site, '#controls', '#timers .cards');
-  const pref = Breaks.card(site, '#defaults', '#settings .cards', 'default-' + site);
-  const defaults = {
-    minutes: pref.querySelector('input[type=number]'),
-    selected: pref.querySelector('input[type=checkbox]'),
-  };
   const actions = section.querySelector('.actions');
   const minutes = actions.querySelector('input');
   const start = actions.querySelector('[data-action=start]');
@@ -24,18 +16,17 @@ function makeCard(site) {
   const countdown = section.querySelector('.countdown');
   const track = section.querySelector('progress');
   const output = section.querySelector('output');
-  const name = Breaks.sites[site];
-  partial.id = site + '-hint';
+  const name = Breaks.sites[site] || site;
+  partial.id = section.id + '-hint';
   minutes.setAttribute('aria-label', name + ' duration in minutes');
   minutes.setAttribute('aria-describedby', partial.id);
-  defaults.minutes.setAttribute('aria-label', name + ' default duration in minutes');
-  defaults.selected.setAttribute('aria-label', 'Prefill the duration for ' + name);
-  for (const field of [minutes, defaults.minutes]) {
-    field.title = 'Choose 1–5 minutes. Zero keeps this site blocked.';
-    field.addEventListener('focus', () => field.select());
-  }
+  minutes.title = 'Choose 1–5 minutes. Zero keeps this site blocked.';
+  minutes.addEventListener('focus', () => minutes.select());
 
-  let mode, limit = 0, preset = 0, saving = false;
+  // Retain any preset saved before the daily limit editor was introduced.
+  const valid = Number.isInteger(pref?.minutes) && pref.minutes >= 0 && pref.minutes <= maxMinutes;
+  const preset = pref?.selected === false ? 0 : valid ? pref.minutes : maxMinutes;
+  let mode, limit = 0, saving = false;
 
   function duration() {
     if (mode !== 'ready' || !minutes.validity.valid || !minutes.valueAsNumber) return 0;
@@ -76,7 +67,7 @@ function makeCard(site) {
       if (state.pending || state.active || state.cooldownUntil || ms > state.remaining ||
           !Number.isSafeInteger(ms) || ms <= 0 || ms > maxMinutes * minute) return;
       const start = now + waitMs;
-      return { site, requestedAt: now, start, end: start + ms, spent: dailyMs - state.remaining };
+      return { site, requestedAt: now, start, end: start + ms, spent: state.used };
     });
     await refresh();
     saving = false;
@@ -107,18 +98,8 @@ function makeCard(site) {
     }
   }
 
-  let refresh;
-  return {
-    site, defaults, reset,
-    watch() { refresh = Breaks.watch(section, render); },
-    load(value) {
-      const valid = Number.isInteger(value?.minutes) && value.minutes >= 0 && value.minutes <= maxMinutes;
-      defaults.minutes.value = valid ? value.minutes : maxMinutes;
-      defaults.selected.checked = value?.selected !== false;
-      preset = defaults.selected.checked ? defaults.minutes.valueAsNumber : 0;
-      reset();
-    },
-  };
+  const refresh = Breaks.watch(section, render, signal);
+  return { section, refresh, reset };
 }
 
 function navigate() {
@@ -131,44 +112,9 @@ function navigate() {
     if (link.hash === (editing ? '#settings' : '#timers')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  saved.textContent = '';
-  if (switching) for (const card of cards) card.reset();
+  Settings.clearMessage();
+  if (switching) for (const card of cards.values()) card.reset();
 }
-
-function loadDefaults(values) {
-  for (const card of cards) card.load(values?.[card.site]);
-}
-
-settings.addEventListener('input', () => { saved.textContent = ''; });
-settings.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (save.disabled || !settings.reportValidity()) return;
-  const breakDefaults = {};
-  for (const { site, defaults } of cards) {
-    breakDefaults[site] = { minutes: defaults.minutes.valueAsNumber, selected: defaults.selected.checked };
-  }
-  save.disabled = true;
-  error.hidden = true;
-  try {
-    await chrome.storage.local.set({ breakDefaults });
-    loadDefaults(breakDefaults);
-    saved.textContent = 'Settings saved';
-  } catch {
-    error.hidden = false;
-  } finally {
-    save.disabled = false;
-  }
-});
 
 window.addEventListener('hashchange', navigate);
 navigate();
-async function init() {
-  try {
-    loadDefaults((await chrome.storage.local.get('breakDefaults')).breakDefaults);
-  } catch {
-    loadDefaults();
-  }
-  save.disabled = false;
-  for (const card of cards) card.watch();
-}
-init();

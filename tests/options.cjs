@@ -9,7 +9,14 @@ module.exports = async ({ page, check }) => {
   const minute = 60_000;
   const advance = (ms) => page.clock.fastForward(ms);
   const input = (site) => page.locator('#' + site + ' input[type=number]');
-  const include = (site) => page.locator('#' + site + ' input[type=checkbox]');
+  const limit = (site) => page.locator('#limit-' + site);
+  const optIn = (site) => page.locator('#enable-' + site);
+  const saveLimits = async (ig, li) => {
+    await limit('instagram').fill(String(ig));
+    await limit('linkedin').fill(String(li));
+    await page.locator('#save').click();
+    await page.locator('#saved').filter({ hasText: 'Settings saved' }).waitFor();
+  };
   const read = () => page.evaluate(() => chrome.storage.local.get(null));
   const field = page.locator('#instagram .field');
   const measure = async (action) => {
@@ -22,31 +29,42 @@ module.exports = async ({ page, check }) => {
     await page.locator('#' + view).waitFor();
     check(
       (await page.locator('a[aria-current=page]').getAttribute('href')) === '#' + view,
-      'sidebar selects ' + view
+      'sidebar selects ' + view,
     );
   };
 
+  check(
+    (await start('reddit').isHidden()) && (await start('x').isHidden()),
+    'optional timers stay off until enabled',
+  );
   await navigate('settings');
   const before = await read();
-  await input('default-instagram').fill('6');
-  await page.locator('#save').click();
-  check(!(await read()).breakDefaults, 'cannot save a duration over the five-minute limit');
-  await input('default-instagram').fill('4');
-  await input('default-linkedin').fill('2');
-  await include('default-linkedin').uncheck();
-  await page.locator('#save').click();
-  await page.getByText('Settings saved').waitFor();
+  check(
+    (await limit('instagram').inputValue()) === '30' &&
+      (await limit('linkedin').inputValue()) === '30' &&
+      !(await optIn('reddit').isChecked()) &&
+      !(await optIn('x').isChecked()),
+    'daily limits default to 30 minutes with Reddit and X unchecked',
+  );
+  for (const invalid of ['31', '-1', '1.5']) {
+    await limit('instagram').fill(invalid);
+    if (await page.locator('#save').isEnabled()) await page.locator('#save').click();
+    check(!(await read()).dailyLimits, 'cannot save an invalid daily limit of ' + invalid);
+  }
+  await saveLimits(12, 8);
   const saved = await read();
   check(
-    saved.instagramBreak.end === before.instagramBreak.end &&
+    saved.dailyLimits.instagram === 12 &&
+      saved.dailyLimits.linkedin === 8 &&
+      saved.instagramBreak.end === before.instagramBreak.end &&
       saved.instagramBreak.spent === before.instagramBreak.spent &&
       !saved.linkedinBreak,
-    'saving defaults neither starts a break nor resets daily usage'
+    'saving separate limits neither starts a break nor resets daily usage',
   );
   await navigate('timers');
   check(
     await page.locator('#instagram .restriction').isVisible(),
-    'a saved duration cannot override the daily limit'
+    'lowering the limit below time already spent leaves Instagram blocked',
   );
 
   await advance(minute * 24 * 60);
@@ -54,12 +72,15 @@ module.exports = async ({ page, check }) => {
   await instagram.waitFor();
   await linkedin.waitFor();
   check(
-    (await input('instagram').inputValue()) === '4' &&
-      (await input('linkedin').inputValue()) === '0' &&
+    (await allowance('instagram')) === '12 min left today' &&
+      (await allowance('linkedin')) === '8 min left today' &&
+      (await input('instagram').inputValue()) === '5' &&
+      (await input('linkedin').inputValue()) === '5' &&
       (await instagram.isEnabled()) &&
-      (await linkedin.isDisabled()),
-    'saved duration prefills only the opted-in site after reload'
+      (await linkedin.isEnabled()),
+    'daily limits survive a new day and reload independently of the five-minute break fields',
   );
+  await input('instagram').fill('4');
   await input('linkedin').fill('2');
   check(await linkedin.isEnabled(), 'an edited duration immediately enables Start break');
   await advance(minute);
@@ -71,14 +92,14 @@ module.exports = async ({ page, check }) => {
       (await linkedin.isEnabled()) &&
       idle.instagramBreak.end === before.instagramBreak.end &&
       !idle.linkedinBreak,
-    'neither a preset nor typing a duration starts a countdown'
+    'neither a preset nor typing a duration starts a countdown',
   );
   const buttonSize = await measure('start');
   const initial = await field.boundingBox();
   const action = await instagram.boundingBox();
   check(
     action.x - initial.x - initial.width === 12 && action.height === initial.height && action.y === initial.y,
-    'start button and minutes field align with a 12px gap'
+    'start button and minutes field align with a 12px gap',
   );
   await instagram.click();
   await cancel('instagram').waitFor();
@@ -87,7 +108,7 @@ module.exports = async ({ page, check }) => {
     buttonSize.join() === (await measure('cancel')).join() &&
       initial.width === waiting.width &&
       initial.x === waiting.x,
-    'cancel preserves the button and field geometry'
+    'cancel preserves the button and field geometry',
   );
   const scheduled = (await read()).instagramBreak;
   await advance(4000);
@@ -98,7 +119,7 @@ module.exports = async ({ page, check }) => {
   check(
     (await read()).instagramBreak.start === scheduled.start &&
       /Starts in 6s/.test(await page.locator('#instagram .state').innerText()),
-    'navigation and reload preserve the preset countdown and its original deadline'
+    'navigation and reload preserve the countdown and its original deadline',
   );
   await input('linkedin').fill('2');
   await linkedin.click();
@@ -109,20 +130,20 @@ module.exports = async ({ page, check }) => {
       (await cancel('linkedin').isVisible()) &&
       (await active('instagram').isHidden()) &&
       (await active('linkedin').isHidden()),
-    'neither site starts before its own deadline'
+    'neither site starts before its own deadline',
   );
   await advance(1);
   await active('instagram').waitFor();
   check(
     buttonSize.join() === (await measure('stop')).join(),
-    'end break keeps the same button size and right inset'
+    'end break keeps the same button size and right inset',
   );
   await advance(3999);
   check(
     (await cancel('linkedin').isVisible()) &&
       (await active('linkedin').isHidden()) &&
-      (await allowance('linkedin')) === '30 min left today',
-    'edited duration is still pending and free at 9,999 ms with Instagram active'
+      (await allowance('linkedin')) === '8 min left today',
+    'edited duration is still pending and free at 9,999 ms with Instagram active',
   );
   await advance(1);
   await active('linkedin').waitFor();
@@ -134,13 +155,13 @@ module.exports = async ({ page, check }) => {
       linkedinBreak.start - instagramBreak.start === 4000 &&
       instagramBreak.end - instagramBreak.start === 4 * minute &&
       linkedinBreak.end - linkedinBreak.start === 2 * minute,
-    'both cards start automatically with their own requested durations'
+    'both cards start automatically with their own requested durations',
   );
   await advance(minute);
   const progress = await page.locator('#linkedin progress').evaluate((el) => el.position);
   check(
     progress === 0.5 && (await page.locator('#linkedin output').innerText()) === '1:00',
-    'progress measures elapsed time against the chosen duration'
+    'progress measures elapsed time against the chosen duration',
   );
   await advance(minute);
   await page.locator('#linkedin .restriction').waitFor();
@@ -159,12 +180,12 @@ module.exports = async ({ page, check }) => {
       (await active('instagram').isHidden()) &&
       (await page.locator('#instagram .restriction').isHidden()) &&
       (await cancel('instagram').isHidden()),
-    'cancelling just before the deadline preserves prior usage without a cooldown'
+    'cancelling just before the deadline preserves prior usage without a cooldown',
   );
   await input('instagram').fill('6');
   check(
     (await instagram.isDisabled()) && (await input('instagram').getAttribute('aria-invalid')) === 'true',
-    'inline duration rejects a six-minute break'
+    'inline duration rejects a six-minute break',
   );
   await input('instagram').fill('1');
   await instagram.click();
@@ -173,9 +194,9 @@ module.exports = async ({ page, check }) => {
   await active('instagram').waitFor();
   check(
     (await read()).instagramBreak.spent === 4 * minute,
-    'the replacement break charges no time for the cancelled countdown'
+    'the replacement break charges no time for the cancelled countdown',
   );
-  check((await read()).linkedinBreak.end === linkedinBreak.end, 'unselected saved duration stays blocked');
+  check((await read()).linkedinBreak.end === linkedinBreak.end, 'an Instagram break leaves LinkedIn alone');
   await advance(55_000);
   await input('linkedin').fill('3');
   await linkedin.click();
@@ -186,4 +207,60 @@ module.exports = async ({ page, check }) => {
   await advance(5000);
   await active('linkedin').waitFor();
   check(await page.locator('#instagram .restriction').isVisible(), 'other site stays in cooldown');
+
+  // LinkedIn has used two minutes already. A three-minute cap leaves one minute
+  // for the active break, including the thirty seconds that just elapsed.
+  await advance(30_000);
+  await navigate('settings');
+  await saveLimits(0, 3);
+  await navigate('timers');
+  check(
+    (await instagram.isHidden()) && (await allowance('instagram')) === '0 min left today',
+    'a zero daily limit leaves no time available',
+  );
+  await advance(29_999);
+  check(await active('linkedin').isVisible(), 'a reduced cap still allows the final millisecond');
+  await advance(1);
+  await page.locator('#linkedin .restriction').waitFor();
+  check(
+    (await active('linkedin').isHidden()) && (await allowance('linkedin')) === '0 min left today',
+    'the reduced daily limit cuts the active break short at three minutes total',
+  );
+  await navigate('settings');
+  await saveLimits(30, 30);
+  await navigate('timers');
+  await page.reload();
+  for (const [site, left] of [
+    ['instagram', 25],
+    ['linkedin', 27],
+  ]) {
+    await page
+      .locator('#' + site + ' .restriction')
+      .filter({ hasText: /cooldown/i })
+      .waitFor();
+    check(
+      (await start(site).isHidden()) && (await allowance(site)) === left + ' min left today',
+      'raising the ' + site + ' limit preserves usage and cooldown after reload',
+    );
+  }
+  await advance(30 * minute - 1);
+  check(await linkedin.isHidden(), 'the shortened break still has a full cooldown');
+  await advance(1);
+  check(
+    (await linkedin.isVisible()) &&
+      (await linkedin.isEnabled()) &&
+      (await allowance('linkedin')) === '27 min left today',
+    'the shortened break cooldown expires exactly 30 minutes after the cap was reached',
+  );
+  await navigate('settings');
+  await saveLimits(0, 30);
+  await navigate('timers');
+  await advance(24 * 60 * minute);
+  check(
+    (await instagram.isHidden()) &&
+      (await allowance('instagram')) === '0 min left today' &&
+      (await linkedin.isVisible()) &&
+      (await allowance('linkedin')) === '30 min left today',
+    'zero blocks breaks even after midnight without reducing the other site’s budget',
+  );
 };
