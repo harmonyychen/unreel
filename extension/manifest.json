@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Unreel",
-  "version": "0.2.2",
-  "description": "Hide Instagram Reels while keeping shared Reels available in direct messages.",
+  "version": "0.3.0",
+  "description": "Hide LinkedIn's Home feed and Instagram Reels. Watch Reels shared in your Instagram DMs.",
   "minimum_chrome_version": "105",
   "icons": {
     "16": "icons/16.png",
@@ -10,15 +10,23 @@
     "48": "icons/48.png",
     "128": "icons/128.png"
   },
-  "content_scripts": [{
-    "matches": [
-      "https://www.instagram.com/*",
-      "https://instagram.com/*",
-      "https://m.instagram.com/*"
-    ],
-    "run_at": "document_start",
-    "all_frames": true,
-    "css": ["unreel.css"],
-    "js": ["unreel.js"]
-  }]
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*",
+        "https://instagram.com/*",
+        "https://m.instagram.com/*"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "css": ["unreel.css"],
+      "js": ["unreel.js"]
+    },
+    {
+      "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*"],
+      "run_at": "document_start",
+      "css": ["linkedin.css"],
+      "js": ["linkedin.js"]
+    }
+  ]
 }

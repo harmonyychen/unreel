@@ -1,0 +1,30 @@
+/* LinkedIn's virtual list reserves space for posts even before they mount. */
+html[data-unreel-home] :is(main, [role="main"])
+  :is([data-testid="mainFeed"], [componentkey^="container-update-list_mainFeed"]) {
+  height: auto !important;
+  min-height: 0 !important;
+  padding-block-end: 0 !important;
+}
+
+/* The modern layout puts the post composer inside the list. Keep its row. */
+html[data-unreel-home] :is(main, [role="main"])
+  :is([data-testid="mainFeed"], [componentkey^="container-update-list_mainFeed"], [role="feed"])
+  > :not(.share-box-feed-entry):not(:has(
+    [componentkey="shareboxProfilePictureComponentRef"],
+    [componentkey="draft-text-replaceable-component"],
+    .share-box-feed-entry
+  )):not(:is(aside, dialog, [role="dialog"], .msg-overlay-list-bubble) *),
+/* Feed controls and the older desktop layout. */
+html[data-unreel-home] :is(main, [role="main"]) :is(
+  [componentkey="feed-tab-host_tab-bar"],
+  .scaffold-finite-scroll__content,
+  .scaffold-finite-scroll__load-button,
+  .scaffold-finite-scroll__loader,
+  .feed-new-update-pill,
+  .feed-sort-toggle,
+  .occludable-update,
+  .feed-shared-update-v2
+):not(:is(aside, dialog, [role="dialog"], .msg-overlay-list-bubble) *) {
+  display: none !important;
+  --unreel-feed-hidden: 1;
+}

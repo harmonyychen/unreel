@@ -1,4 +1,4 @@
-// Offline regression suite for Unreel. Chrome sees Instagram URLs, but Playwright
+// Offline regression suite for Unreel. Chrome sees Instagram and LinkedIn URLs, but Playwright
 // serves all documents from synthetic fixtures and aborts other requests.
 const { chromium } = require('playwright');
 const path = require('node:path');
@@ -318,6 +318,7 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await require('./dm-tests.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home });
     await require('./chat-boundaries.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home });
     await require('./floating.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home });
+    await require('./linkedin.cjs')({ p, go, set, check, visible, route, delay });
     check(!requests.length, 'no background resource requests', requests);
   } finally {
     console.log({ passed, failures });

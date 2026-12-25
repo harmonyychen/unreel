@@ -1,17 +1,21 @@
 # Unreel
 
-Unreel is a lightweight Chrome extension that hides Instagram Reels and lets you watch the ones friends send in DMs. It runs automatically with no popup or settings.
+Unreel is a lightweight Chrome extension that hides the LinkedIn Home feed and Instagram Reels. You can still publish a LinkedIn post or watch a Reel someone sends you in a DM. It runs automatically with no popup or settings.
 
 ## Install
 
 1. [Download the repository](https://github.com/harmonyychen/unreel/archive/refs/heads/main.zip) and unzip it somewhere you'll keep it.
 2. Open `chrome://extensions` in Chrome and turn on **Developer mode**.
 3. Click **Load unpacked** and select the [`extension`](extension) folder inside the unzipped repository.
-4. Refresh any open Instagram tabs.
+4. Refresh any open LinkedIn and Instagram tabs.
 
-To update, replace the files in the folder you loaded, click **Reload** on Unreel in `chrome://extensions`, then refresh Instagram.
+To update, replace the files in the folder you loaded and click **Reload** on Unreel in `chrome://extensions`. If Chrome asks for access to LinkedIn, allow it to enable the feed blocker. Refresh both sites.
 
-## What to expect
+## LinkedIn
+
+Home keeps **Start a post** and hides the scrolling list of posts, including new posts that load as you browse. You can still use Jobs, search, messaging, profiles, and notifications. Direct links to individual posts stay open.
+
+## Instagram
 
 - The Reels tab and detected Reel previews disappear from Home, Explore, and profiles. Opening a Reels URL directly takes you back to Home.
 - Click a shared Reel in the Messages inbox or a floating chat to watch it. The exception applies to that item. Opening a different Reel from the feed remains blocked.
@@ -19,7 +23,7 @@ To update, replace the files in the folder you loaded, click **Reload** on Unree
 
 ## How it works
 
-The [content script](extension/unreel.js) checks Instagram URLs and page elements as you navigate. It pauses hidden videos and uses [CSS](extension/unreel.css) to hide Reel controls. The extension runs locally on Instagram with no analytics, network requests of its own, persistent storage, or background worker.
+The [LinkedIn script](extension/linkedin.js) switches [feed styles](extension/linkedin.css) on and off as you navigate. LinkedIn can open Home from another page without reloading, so the script runs on LinkedIn pages and only hides the feed on Home. The [Instagram script](extension/unreel.js) checks URLs and page elements to recognize Reels. Both scripts pause hidden videos and run locally with no analytics, network requests of their own, persistent storage, or background worker.
 
 ## Run the tests
 
@@ -31,4 +35,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated Instagram pages locally. The tests cover navigation, video playback, dynamic posts, and shared Reels in both chat layouts. They require no Instagram account.
+Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. The tests cover navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. They require no account.
