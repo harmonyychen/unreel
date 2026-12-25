@@ -37,17 +37,41 @@ section {
   min-height: 180px;
   gap: 10px;
 }
-section [data-action="cancel"]:enabled {
-  background: var(--idle);
-  color: var(--idle-ink);
+.actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-section [data-action="cancel"]:hover { background: var(--rail); }
+.actions .field {
+  width: 56%;
+  min-width: 0;
+  height: 40px;
+  justify-content: center;
+  gap: 8px;
+}
+.actions input[type="number"] {
+  width: 2ch;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: right;
+  appearance: textfield;
+}
+@supports (field-sizing: content) {
+  .actions input[type="number"] { field-sizing: content; width: auto; min-width: 1ch; max-width: 6ch; }
+}
+.actions input::-webkit-inner-spin-button, .actions input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.actions button { flex: none; min-width: 95px; white-space: nowrap; }
 section.running { min-height: 250px; }
 #settings section { min-height: 230px; }
 .selection { display: flex; align-items: center; gap: 9px; cursor: pointer; }
 .selection, .duration, .field { color: var(--muted); font-size: 12px; line-height: 18px; }
 .duration { display: grid; width: 100%; gap: 7px; font-weight: 600; }
-.partial { float: right; }
+.partial { font-size: 12px; color: var(--muted); }
 .field {
   display: flex;
   align-items: center;
@@ -60,7 +84,7 @@ section.running { min-height: 250px; }
   cursor: text;
 }
 .field:focus-within { border-color: var(--green); box-shadow: 0 0 0 2px var(--highlight); }
-.duration:has([aria-invalid="true"]) .partial { color: var(--warning); }
+.actions:has([aria-invalid="true"]) + .partial { color: var(--warning); }
 input[type="number"] {
   width: 100%;
   min-width: 0;

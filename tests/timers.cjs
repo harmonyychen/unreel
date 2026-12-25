@@ -25,34 +25,29 @@ module.exports = async ({
     return tab;
   };
   const duration = (site, tab = options) => tab.locator('#' + site + ' input[type="number"]');
-  const included = (site) => options.locator('#' + site + ' input[type="checkbox"]');
   const button = (site, action, tab = options) => tab.locator(`#${site} button[data-action="${action}"]`);
-  const startButton = () => options.locator('#start');
   const unavailable = async (control) => (await control.isHidden()) || (await control.isDisabled());
   const locked = async (site, tab = options) =>
-    (await unavailable(duration(site, tab))) && (await unavailable(button(site, 'choose', tab)));
-  const checkIdle = async (site) => {
-    const section = options.locator('#' + site);
-    const choose = button(site, 'choose');
-    await choose.waitFor({ state: 'visible', timeout: 4000 });
+    (await unavailable(duration(site, tab))) &&
+    (await unavailable(button(site, 'start', tab))) &&
+    (await duration(site, tab).inputValue()) === '0';
+  const checkIdle = async (site, tab = options) => {
+    const section = tab.locator('#' + site);
+    const field = duration(site, tab);
+    const start = button(site, 'start', tab);
+    await section.locator('button[data-action="start"]:enabled').waitFor({ timeout: 4000 });
     check(
-      (await choose.isEnabled()) && /start break/i.test(await choose.innerText()) &&
-        (await section.locator('.state').filter({ hasText: /no active break/i }).isVisible()) &&
+      /start break/i.test(await start.innerText()) &&
+        (await section
+          .locator('.state')
+          .filter({ hasText: /no active break/i })
+          .isVisible()) &&
         (await section.locator('.allowance').isVisible()),
       site + ' offers a break directly on the idle card'
     );
     check(
-      (await duration(site).isHidden()) && (await included(site).isHidden()) &&
-        (await button(site, 'cancel').isHidden()),
-      site + ' keeps setup controls hidden until requested'
-    );
-  };
-  const openEditor = async (site, tab = options) => {
-    await button(site, 'choose', tab).click({ timeout: 4000 });
-    await duration(site, tab).waitFor({ state: 'visible' });
-    check(
-      (await button(site, 'cancel', tab).isVisible()) && (await tab.locator('#start').isVisible()),
-      site + ' opens an editor that can be cancelled'
+      (await field.isVisible()) && (await field.isEnabled()) && (await field.inputValue()) === '5',
+      site + ' displays the five-minute preset'
     );
   };
   const minute = 60_000;
@@ -84,7 +79,7 @@ module.exports = async ({
   const checkToolbar = async (state) => {
     const editors = popup.locator(
       'input, select, textarea, [contenteditable="true"], [role="slider"], a[href], ' +
-        '#start, :is(button, [role="button"]):not([data-action="stop"])'
+        ':is(button, [role="button"]):not([data-action="stop"])'
     );
     check((await editors.count()) === 0, 'toolbar offers no way to start a break ' + state);
   };
@@ -99,35 +94,32 @@ module.exports = async ({
       check(await tab.locator('#' + site + ' .track').isVisible(), site + ' shows progress while active');
     }
   };
-  const start = async (site, changeDuration = false) => {
+  const start = async (site, { changeDuration = false, usePreset = false, beforeConfirm } = {}) => {
     const minutes = site === 'instagram' ? 1 : 5;
-    const other = site === 'instagram' ? 'linkedin' : 'instagram';
+    const field = duration(site);
+    const action = button(site, 'start');
     const previous = await record(site);
-    if (await duration(site).isHidden()) await openEditor(site);
     if (changeDuration) {
-      await duration(site).fill('1');
+      await field.fill('1');
       await delay(1500);
     }
     const selectedAt = Date.now();
-    await duration(site).fill(String(minutes));
-    check(Number(await duration(site).inputValue()) === minutes, site + ' accepts ' + minutes + ' min');
-    check(await included(site).isChecked(), site + ' included after entering minutes');
-    check(await startButton().isDisabled(), site + ' cannot start immediately');
-    await options.locator('#start:enabled').waitFor({ state: 'visible', timeout: 15000 });
-    check(
-      Date.now() - selectedAt >= 10000,
-      site + ' waits ten seconds after ' + (changeDuration ? 'changing' : 'selecting') + ' the duration'
-    );
+    if (usePreset) await action.click();
+    else await field.fill(String(minutes));
+    check(Number(await field.inputValue()) === minutes, site + ' accepts ' + minutes + ' min');
+    check(await action.isDisabled(), site + ' cannot start immediately');
+    await options.locator('#' + site + ' button[data-action="start"]:enabled').waitFor({ timeout: 15000 });
+    const trigger = usePreset
+      ? 'requesting the preset'
+      : changeDuration
+        ? 'changing minutes'
+        : 'editing minutes';
+    check(Date.now() - selectedAt >= 10000, site + ' waits ten seconds after ' + trigger);
     const waiting = await record(site);
     check(waiting?.end === previous?.end, site + ' still requires a click after the wait');
-    if (!previous && site === 'instagram') {
-      check(
-        (await duration(other).inputValue()) === '0' && !(await record(other)),
-        'selecting zero cancels the previous wait even after ten seconds'
-      );
-    }
+    if (beforeConfirm) await beforeConfirm();
     const before = Date.now();
-    await startButton().click();
+    await action.click();
     await checkActive(site, options);
     await checkActive(site, popup);
     if (otherOptions) await checkActive(site, otherOptions);
@@ -156,9 +148,7 @@ module.exports = async ({
     for (const tab of [options, otherOptions]) {
       await tab.locator('#' + site + ' .restriction').waitFor({ state: 'visible' });
       check(
-        (await duration(site, tab).inputValue()) === '0' &&
-          (await locked(site, tab)) &&
-          (await button(site, 'stop', tab).isHidden()),
+        (await locked(site, tab)) && (await button(site, 'stop', tab).isHidden()),
         site + ' resets to zero in ' + (tab === options ? 'Options' : 'the second Options tab')
       );
     }
@@ -214,61 +204,77 @@ module.exports = async ({
       }
       await checkIdle(site);
       const bounds = await duration(site).evaluate((el) => [el.min, el.max, el.step || '1', el.value]);
-      check(bounds.join(',') === '0,5,1,0', site + ' starts at zero with one-minute steps', bounds);
-      check(await included(site).isChecked(), site + ' initially included');
+      check(bounds.join(',') === '0,5,1,5', site + ' starts at five with one-minute steps', bounds);
+      const field = await duration(site).boundingBox();
+      const action = await button(site, 'start').boundingBox();
+      check(
+        field &&
+          action &&
+          (field.x + field.width <= action.x || action.x + action.width <= field.x) &&
+          field.y < action.y + action.height &&
+          action.y < field.y + field.height,
+        site + ' displays duration and Start break side by side'
+      );
       check(await options.locator('#' + site + ' .track').isHidden(), site + ' starts without progress');
       check(await button(site, 'stop').isHidden(), site + ' initially has no break to end');
       check(await button(site, 'stop', popup).isHidden(), site + ' toolbar starts blocked');
     }
 
-    check((await startButton().count()) === 1, 'one shared Start button');
-    check(await startButton().isHidden(), 'first visit opens the two idle cards without setup');
-    await openEditor('instagram');
-    await checkIdle('linkedin');
-    check(await startButton().isDisabled(), 'zero minutes cannot start a break');
-    await included('instagram').uncheck();
-    await duration('instagram').fill('3');
-    check(await included('instagram').isChecked(), 'positive duration includes an unchecked site');
-    check(await startButton().isDisabled(), 'edited minutes require a wait');
-    check(!(await record('instagram')), 'choosing minutes does not start a break');
-    await feeds(false, false);
-    await button('instagram', 'cancel').click();
-    await checkIdle('instagram');
     check(
-      (await startButton().isHidden()) && !(await record('instagram')),
-      'cancelling the only editor returns to idle without granting access'
+      (await options
+        .locator(
+          '#timers input[type="checkbox"], #timers [data-action="choose"], #timers [data-action="cancel"], #start'
+        )
+        .count()) === 0,
+      'the dashboard uses only local duration and start controls'
     );
-    await openEditor('instagram');
-    check((await duration('instagram').inputValue()) === '0', 'cancel discards the pending duration');
+    check(!(await record('instagram')) && !(await record('linkedin')), 'preset values grant no access');
+    await options.locator('#instagram .field').click({ position: { x: 15, y: 20 } });
+    await options.keyboard.press('3');
+    check(
+      (await duration('instagram').inputValue()) === '3',
+      'clicking the field lets one digit replace the preset'
+    );
+    check(await button('instagram', 'start').isDisabled(), 'edited minutes require a wait');
+    check(!(await record('instagram')), 'choosing minutes does not start a break');
+    await checkIdle('linkedin');
+    await feeds(false, false);
+    await duration('instagram').press('Escape');
+    await checkIdle('instagram');
+    check(!(await record('instagram')), 'Escape cancels the pending request without granting access');
     await duration('instagram').fill('3');
     await options.reload();
     for (const site of sites) await checkIdle(site);
-    check(await startButton().isHidden(), 'reload returns to idle cards');
+    check(!(await record('instagram')), 'reload discards an unconfirmed request');
     await options.locator('nav a[href="#settings"]').click();
     await options.locator('#settings').waitFor({ state: 'visible' });
     await options.locator('nav a[href="#timers"]').click();
     for (const site of sites) await checkIdle(site);
-    await openEditor('instagram');
-    check(
-      (await duration('instagram').inputValue()) === '0' && (await startButton().isDisabled()),
-      'reloading Options forgets a pending selection'
-    );
-    await duration('instagram').fill('3');
     await duration('instagram').fill('0');
-    check(await startButton().isDisabled(), 'selecting zero leaves blocking on');
-    await openEditor('linkedin');
-    check(await duration('instagram').isVisible(), 'opening LinkedIn keeps the Instagram editor open');
-    await duration('linkedin').fill('5');
+    check(await button('instagram', 'start').isDisabled(), 'zero minutes leaves blocking on');
+    await duration('linkedin').fill('2');
     await duration('linkedin').fill('0');
 
-    const instagram = await start('instagram');
+    const instagram = await start('instagram', {
+      beforeConfirm: async () => {
+        check(
+          (await duration('linkedin').inputValue()) === '0' &&
+            (await button('linkedin', 'start').isDisabled()) &&
+            !(await record('linkedin')),
+          'selecting zero cancels the LinkedIn wait even after ten seconds'
+        );
+        await duration('linkedin').fill('2');
+        check(await button('instagram', 'start').isEnabled(), 'editing LinkedIn leaves Instagram ready');
+      },
+    });
     await feeds(true, false);
-    await checkIdle('linkedin');
-    check(await startButton().isHidden(), 'confirming a break closes the other zero-minute editor');
-    check(!(await record('linkedin')), 'zero minutes excludes LinkedIn from the first break');
-    const linkedin = await start('linkedin', true);
+    check(
+      (await duration('linkedin').inputValue()) === '2' && (await button('linkedin', 'start').isDisabled()),
+      'starting Instagram preserves the pending LinkedIn selection'
+    );
+    check(!(await record('linkedin')), 'confirming Instagram does not start LinkedIn');
+    const linkedin = await start('linkedin', { changeDuration: true });
     await feeds(true, true);
-    check(await startButton().isHidden(), 'no additional start while both breaks are active');
     await checkToolbar('during active breaks');
     await linkedIn.goto('https://www.linkedin.com/feed/network/');
     await linkedIn.evaluate(() => {
@@ -300,22 +306,18 @@ module.exports = async ({
     check((await record('instagram')).end === stopped.end, 'cooldown persists after reloading both views');
     check((await record('linkedin')).end === linkedin.end, 'toolbar stop preserves the LinkedIn deadline');
     await finishCooldown(stopped);
-    await openEditor('instagram', otherOptions);
-    await duration('instagram', otherOptions).fill('5');
-    await openEditor('instagram');
+    await checkIdle('instagram', otherOptions);
+    await duration('instagram', otherOptions).fill('3');
     check(
-      (await duration('instagram').inputValue()) === '0',
+      (await duration('instagram').inputValue()) === '5' && (await button('instagram', 'start').isEnabled()),
       'unsaved duration stays local to one Options tab'
     );
     const restarted = await start('instagram');
     const ended = await stop(linkedin, options);
     await feeds(true, false);
-    check(
-      (await record('instagram')).end === restarted.end,
-      'Options stop preserves the Instagram deadline'
-    );
+    check((await record('instagram')).end === restarted.end, 'Options stop preserves the Instagram deadline');
     await finishCooldown(ended);
-    const linkedinAgain = await start('linkedin');
+    const linkedinAgain = await start('linkedin', { usePreset: true });
     await feeds(true, true);
 
     // Move both real breaks near their deadlines. No extension UI is open at expiry.
