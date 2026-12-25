@@ -55,7 +55,7 @@ module.exports = async ({
   const minute = 60_000;
   const cooldown = 30 * minute;
   const sites = ['instagram', 'linkedin'];
-  const cooling = /Cooldown ends in (30:00|29:\d{2})/i;
+  const cooling = /Request you next break in (30:00|29:\d{2})/;
   const record = (site) =>
     options.evaluate(async (key) => (await chrome.storage.local.get(key))[key], site + 'Break');
   const seed = (value) =>

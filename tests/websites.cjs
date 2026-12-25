@@ -64,9 +64,10 @@ module.exports = async (check) => {
     const enabled = (site) => p.locator('#enable-' + site);
     const address = p.locator('#website');
     const save = p.locator('#save');
+    const checkmark = p.locator('#saved svg[aria-hidden=true]');
     const saveOk = async () => {
       await save.click();
-      await p.locator('#saved').filter({ hasText: 'Settings saved' }).waitFor();
+      await checkmark.waitFor();
     };
     const read = () => p.evaluate(() => chrome.storage.local.get(null));
     const registered = () => p.evaluate(() => chrome.scripting.getRegisteredContentScripts());
@@ -136,10 +137,12 @@ module.exports = async (check) => {
       'adding sites stages choices without requesting access',
     );
     await save.click();
-    await p
-      .locator('#saved')
-      .filter({ hasText: /declined/ })
-      .waitFor();
+    const warning = p.locator('#saved span').filter({ hasText: /declined/ });
+    await warning.waitFor();
+    check(
+      (await checkmark.isHidden()) && (await warning.boundingBox()).width > 1,
+      'declining access shows a readable warning without a success checkmark',
+    );
     check(
       !(await read()).dailyLimits && !(await registered()).length,
       'declining leaves prior settings intact',
@@ -220,6 +223,7 @@ module.exports = async (check) => {
     await saveOk();
     check((await read())['example.orgBreak'].cancelled, 'zero cancels a pending break without charging it');
     await row.locator('input').fill('2');
+    check(await checkmark.isHidden(), 'editing a saved website limit clears the checkmark');
     await saveOk();
     await p.locator('a[href="#timers"]').click();
     await custom.locator('[data-action=start]').click();
@@ -236,7 +240,7 @@ module.exports = async (check) => {
     await display(website, true);
     await custom
       .locator('.restriction')
-      .filter({ hasText: /Cooldown/ })
+      .filter({ hasText: /Request you next break in/ })
       .waitFor();
     await p.locator('a[href="#settings"]').click();
     await enabled('reddit').uncheck();
@@ -266,7 +270,7 @@ module.exports = async (check) => {
     await p.locator('a[href="#timers"]').click();
     await custom
       .locator('.restriction')
-      .filter({ hasText: /Cooldown/ })
+      .filter({ hasText: /Request you next break in/ })
       .waitFor();
     check(await custom.locator('[data-action=start]').isHidden(), 'removing and re-adding keeps cooldown');
   } finally {

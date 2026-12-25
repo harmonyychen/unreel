@@ -194,7 +194,7 @@ const Breaks = (() => {
         restriction.textContent = 'Daily limit reached. Time resets at midnight.';
       } else if (cooldownUntil) {
         if (!restriction.firstElementChild) {
-          restriction.replaceChildren('Cooldown ends in ', document.createElement('span'));
+          restriction.replaceChildren('Request you next break in ', document.createElement('span'));
         }
         restriction.firstElementChild.textContent = clock(cooldownUntil - now);
       } else restriction.textContent = '';

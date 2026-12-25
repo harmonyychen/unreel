@@ -11,9 +11,9 @@ const Settings = (() => {
   const message = document.querySelector('#saved');
   let current, busy = false;
 
-  function inform(text, warning = false) {
-    message.textContent = text;
-    message.classList.toggle('warning', warning);
+  function inform(text, state = '') {
+    message.className = state;
+    message.querySelector('span').textContent = text;
   }
 
   function clearMessage() {
@@ -124,22 +124,22 @@ const Settings = (() => {
     clearMessage();
     try {
       if (!await Websites.request(selected)) {
-        inform('Site access was declined. No changes were saved.', true);
+        inform('Site access was declined. No changes were saved.', 'warning');
         return;
       }
       await Breaks.lock(async () => {
         if (previous !== current) {
           await Websites.release(selected, Breaks.optional(current));
-          inform('Settings changed in another tab. Review them and save again.', true);
+          inform('Settings changed in another tab. Review them and save again.', 'warning');
           return;
         }
         const store = () => Breaks.saveLimits(limits, previous);
         if (selected.length || priorSites.length) await Websites.sync(selected, priorSites, store);
         else await store();
-        inform('Settings saved');
+        inform('Settings saved', 'success');
       });
     } catch {
-      inform('Couldn’t save settings. Check site access in Chrome and try again.', true);
+      inform('Couldn’t save settings. Check site access in Chrome and try again.', 'warning');
     } finally {
       busy = save.disabled = false;
       form.querySelectorAll('section').forEach(section => { section.inert = false; });

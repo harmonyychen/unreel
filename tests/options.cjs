@@ -11,11 +11,13 @@ module.exports = async ({ page, check }) => {
   const input = (site) => page.locator('#' + site + ' input[type=number]');
   const limit = (site) => page.locator('#limit-' + site);
   const optIn = (site) => page.locator('#enable-' + site);
+  const save = page.locator('#save');
+  const savedIcon = page.locator('#save + #saved[role=status] svg[aria-hidden=true]');
   const saveLimits = async (ig, li) => {
     await limit('instagram').fill(String(ig));
     await limit('linkedin').fill(String(li));
-    await page.locator('#save').click();
-    await page.locator('#saved').filter({ hasText: 'Settings saved' }).waitFor();
+    await save.click();
+    await savedIcon.waitFor();
   };
   const read = () => page.evaluate(() => chrome.storage.local.get(null));
   const card = page.locator('#instagram');
@@ -46,6 +48,8 @@ module.exports = async ({ page, check }) => {
   );
   await navigate('settings');
   const before = await read();
+  const originalButton = await save.boundingBox();
+  check(await savedIcon.isHidden(), 'settings opens without a success checkmark');
   check(
     (await limit('instagram').inputValue()) === '30' &&
       (await limit('linkedin').inputValue()) === '30' &&
@@ -55,10 +59,24 @@ module.exports = async ({ page, check }) => {
   );
   for (const invalid of ['31', '-1', '1.5']) {
     await limit('instagram').fill(invalid);
-    if (await page.locator('#save').isEnabled()) await page.locator('#save').click();
-    check(!(await read()).dailyLimits, 'cannot save an invalid daily limit of ' + invalid);
+    if (await save.isEnabled()) await save.click();
+    check(
+      !(await read()).dailyLimits && (await savedIcon.isHidden()),
+      'cannot save an invalid daily limit of ' + invalid,
+    );
   }
   await saveLimits(12, 8);
+  const savedButton = await save.boundingBox();
+  check(
+    (await save.innerText()) === 'Save settings' &&
+      originalButton.width === savedButton.width && originalButton.height === savedButton.height &&
+      (await page.locator('#saved span').evaluate((el) => {
+        const style = getComputedStyle(el);
+        return el.textContent.trim() === 'Settings saved' && style.display !== 'none' &&
+          style.visibility === 'visible' && (style.clipPath !== 'none' || style.clip !== 'auto');
+      })),
+    'the checkmark leaves Save settings unchanged and keeps the clipped success message accessible',
+  );
   const saved = await read();
   check(
     saved.dailyLimits.instagram === 12 &&
@@ -268,7 +286,7 @@ module.exports = async ({ page, check }) => {
   ]) {
     await page
       .locator('#' + site + ' .restriction')
-      .filter({ hasText: /cooldown/i })
+      .filter({ hasText: /Request you next break in/ })
       .waitFor();
     check(
       (await start(site).isHidden()) && (await allowance(site)) === left + ' min left today',

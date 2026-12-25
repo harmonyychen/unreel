@@ -191,9 +191,20 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
 #settings #add:hover { background: var(--highlight); }
 #settings .remove:hover { background: var(--idle); color: var(--warning); }
 #add span { font-size: 17px; }
-#settings footer { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+#settings footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--control-gap); }
 #save { height: 42px; padding-inline: 17px; }
 #saved { color: var(--accent); overflow-wrap: anywhere; }
+#saved svg { display: none; }
+#saved.success svg { display: block; }
+/* Announce the save without repeating the button label on screen. */
+#saved.success span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 #saved.warning { color: var(--warning); }
 @media (prefers-color-scheme: dark) {
   body { border-color: var(--line); }
