@@ -4,14 +4,22 @@ module.exports = async ({ ctx, optionsURL, check }) => {
   const page = await ctx.newPage();
   const minute = 60_000;
   const site = page.locator('#instagram');
-  const slider = site.locator('input');
-  const start = site.locator('[data-action="start"]');
+  const duration = site.locator('input[type="number"]');
+  const start = page.locator('#start');
+  const locked = async () => (await duration.isHidden()) || (await duration.isDisabled());
   const advance = (ms) => page.clock.fastForward(ms);
   const record = () =>
     page.evaluate(async () => (await chrome.storage.local.get('instagramBreak')).instagramBreak);
-  const takeBreak = async () => {
-    await site.locator('input:enabled').waitFor();
-    await slider.press('End');
+  const takeBreak = async (minutes = 5) => {
+    await site.locator('input[type="number"]:enabled').waitFor();
+    await duration.fill(String(minutes));
+    if (minutes === 1) {
+      const preview = site.locator('.partial');
+      check(
+        (await preview.isVisible()) && /0:30/.test(await preview.innerText()),
+        'Options displays the exact 30 seconds left before starting'
+      );
+    }
     await advance(10_000);
     await start.click();
     await site.locator('[data-action="stop"]').waitFor();
@@ -31,7 +39,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
       );
       await advance(5 * minute);
       await advance(30 * minute - 1);
-      check(await slider.isDisabled(), 'no early restart at 29:59.999 after break ' + count);
+      check(await locked(), 'no early restart at 29:59.999 after break ' + count);
       await advance(1);
     }
     await page.reload();
@@ -40,21 +48,21 @@ module.exports = async ({ ctx, optionsURL, check }) => {
       .filter({ hasText: /Daily limit reached/ })
       .waitFor();
     check(
-      (await slider.isDisabled()) && (await start.isDisabled()),
+      (await locked()) && (await site.locator('[data-action="choose"]').isHidden()),
       'seventh break blocked after cooldown and reload'
     );
     check(
-      await page.locator('#linkedin input').isEnabled(),
+      await page.locator('#linkedin input[type="number"]').isEnabled(),
       'LinkedIn still available after six Instagram breaks'
     );
 
     const midnight = await page.evaluate(() => new Date().setHours(24, 0, 0, 0) - Date.now());
     await advance(midnight - 1);
-    check(await slider.isDisabled(), 'daily limit lasts until local midnight');
+    check(await locked(), 'daily limit lasts until local midnight');
     await advance(1);
     check(
-      (await slider.isEnabled()) && (await slider.inputValue()) === '0',
-      'midnight restores the slider at zero'
+      (await duration.isVisible()) && (await duration.isEnabled()) && (await duration.inputValue()) === '0',
+      'midnight restores the duration editor at zero'
     );
 
     // An early stop may leave less than a whole minute at the end of the day.
@@ -65,11 +73,12 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         instagramBreak: { site: 'instagram', start: end - 30_000, end, spent: 29 * 60_000 },
       });
     });
-    await site.locator('input[max="1"]').waitFor();
-    const last = await takeBreak();
+    await site.locator('input[type="number"][max="1"]').waitFor();
+    const last = await takeBreak(1);
     check(last.end - last.start === 30_000, 'last break capped at the exact 30 seconds remaining');
     await advance(30_000);
-    check(await slider.isDisabled(), 'partial last break exhausts the daily limit');
+    check(await locked(), 'partial last break exhausts the daily limit');
+    await require('./options.cjs')({ page, check });
   } finally {
     await page.close();
   }

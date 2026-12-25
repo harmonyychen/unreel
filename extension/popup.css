@@ -1,9 +1,16 @@
-body { margin: 0; width: 356px; padding: 17px 15px 15px; }
-header { margin: 0 4px 15px; }
-h1 { font: inherit; }
-main { gap: 10px; }
-section { row-gap: 14px; }
-output { font-size: 19px; font-weight: 570; letter-spacing: -0.6px; }
-footer { text-align: center; font-size: 12px; margin-top: 15px; }
-
-.allowance { margin-top: -7px; }
+body { width: 356px; padding: 16px; }
+.brand { margin: 0 2px 16px; }
+.cards { gap: 10px; }
+section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 16px;
+  row-gap: 12px;
+}
+.heading, .allowance, .restriction { grid-column: 1 / -1; }
+h2 { font-size: 16px; gap: 9px; }
+.tile { width: 34px; height: 34px; border-radius: 10px; }
+.allowance { font-size: 12px; }
+output { font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.6px; }
+footer { color: var(--muted); text-align: center; font-size: 12px; margin-top: 16px; }

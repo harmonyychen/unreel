@@ -11,32 +11,21 @@
   <script defer src="popup.js"></script>
 </head>
 <body>
-  <header>
-    <img width="30" height="30" src="icons/48.png" alt="">
-    <h1>Unreel</h1>
-  </header>
-  <main>
-    <section id="instagram" aria-labelledby="ig-label">
-      <h2 id="ig-label"><img src="icons/instagram.svg" width="21" height="21" alt="">Instagram Reels</h2>
-    </section>
-    <section id="linkedin" aria-labelledby="li-label">
-      <h2 id="li-label"><img src="icons/linkedin.svg" width="21" height="21" alt="">LinkedIn posts</h2>
-    </section>
-  </main>
+  <h1 class="brand"><span><img src="icons/unreel-mark.svg" alt=""></span>Unreel</h1>
+  <main class="cards"></main>
   <p id="error" role="alert" hidden>Couldn’t end the break. Try again.</p>
   <footer>To start a break, right-click Unreel and choose <strong>Options</strong>.</footer>
   <template id="status">
-    <div class="state" role="status">
-      <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
-        <rect x="4" y="8.5" width="12" height="9" rx="2"/>
-        <path d="M6.5 8.5V6a3.5 3.5 0 0 1 7 0v2.5"/>
-      </svg>
-      <span>Blocked</span>
-    </div>
-    <span class="allowance"></span>
-    <output aria-live="off" hidden></output>
-    <button data-action="stop" hidden>Block now</button>
-    <div class="restriction" hidden></div>
+    <section>
+      <div class="heading">
+        <h2><span class="tile"><img alt=""></span></h2>
+        <div class="state" role="status"><span>Blocked</span></div>
+      </div>
+      <span class="allowance"></span>
+      <output aria-live="off" hidden></output>
+      <button data-action="stop" hidden>End break</button>
+      <div class="restriction" hidden></div>
+    </section>
   </template>
 </body>
 </html>

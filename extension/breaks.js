@@ -2,13 +2,29 @@
 const Breaks = (() => {
   'use strict';
 
-  const { minute, key, read, observe, status } = UnreelTimers;
+  const { key, read, observe, status } = UnreelTimers;
   const error = document.querySelector('#error');
 
-  function clock(ms) {
+  const sites = { instagram: 'Instagram Reels', linkedin: 'LinkedIn' };
+
+  function card(site, template, container, id = site) {
+    const section = document.querySelector(template).content.firstElementChild.cloneNode(true);
+    section.dataset.site = site;
+    section.id = id;
+    const title = section.querySelector('h2');
+    title.id = id + '-label';
+    title.querySelector('img').src = 'icons/' + site + '.svg';
+    title.append(sites[site]);
+    section.setAttribute('aria-labelledby', title.id);
+    document.querySelector(container).append(section);
+    return section;
+  }
+
+  function clock(ms, compact = false) {
     const seconds = Math.max(0, Math.ceil(ms / 1000));
     const pad = n => String(n).padStart(2, '0');
-    return pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
+    const minutes = Math.floor(seconds / 60);
+    return (compact ? minutes : pad(minutes)) + ':' + pad(seconds % 60);
   }
 
   // Serialize writes per site across Options tabs and toolbar windows.
@@ -30,16 +46,20 @@ const Breaks = (() => {
     }
   }
 
+  function showStatus(section, text) {
+    const label = section.querySelector('.state span');
+    if (text !== label.textContent) label.textContent = text;
+  }
+
   function watch(section, render) {
     const site = section.id;
     const name = section.querySelector('h2').textContent.trim();
     const stop = section.querySelector('[data-action="stop"]');
-    const label = section.querySelector('.state span');
     const allowance = section.querySelector('.allowance');
     const restriction = section.querySelector('.restriction');
     let timer, started;
 
-    stop.setAttribute('aria-label', 'Block ' + name + ' now');
+    stop.setAttribute('aria-label', 'End break for ' + name);
     stop.addEventListener('click', () => {
       const expected = started;
       update(site, (record, state, now) => {
@@ -56,8 +76,6 @@ const Breaks = (() => {
       started = record?.start;
       stop.hidden = !active;
       section.classList.toggle('running', active);
-      const text = active ? 'On break' : 'Blocked';
-      if (text !== label.textContent) label.textContent = text;
 
       const seconds = Math.ceil(remaining / 1000);
       const left = seconds % 60 ? Math.floor(seconds / 60) + 'm ' + seconds % 60 + 's' : seconds / 60 + ' min';
@@ -82,5 +100,5 @@ const Breaks = (() => {
     return observe(site, paint);
   }
 
-  return { clock, update, watch };
+  return { sites, card, clock, showStatus, update, watch };
 })();

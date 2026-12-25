@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-  <rect width="24" height="24" rx="4" fill="#0a66c2"/>
-  <circle cx="5.7" cy="5.8" r="2" fill="white"/>
-  <path fill="white" d="M4 9h3.4v11H4zm5.6 0h3.3v1.5h.05C13.4 9.65 14.5 8.7 16.2 8.7c3.5 0 4.15 2.3 4.15 5.25V20H17v-5.36c0-1.28-.03-2.94-1.8-2.94-1.8 0-2.12 1.4-2.12 2.84V20H9.6z"/>
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="LinkedIn">
+<path id="Vector" d="M3.75 6.75V14.25M3.75 3.75V3.7575M7.5 14.25V6.75M7.5 9.75C7.5 8.95435 7.81607 8.19129 8.37868 7.62868C8.94129 7.06607 9.70435 6.75 10.5 6.75C11.2956 6.75 12.0587 7.06607 12.6213 7.62868C13.1839 8.19129 13.5 8.95435 13.5 9.75V14.25" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" stroke="#155A98"/>
+</g>
 </svg>
