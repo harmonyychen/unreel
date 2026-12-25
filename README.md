@@ -4,11 +4,13 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 
 ## Take a timed break
 
-1. Click the Unreel icon in the Chrome toolbar or open it from **Extensions**.
+1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
 2. Under **Instagram Reels** or **LinkedIn posts**, choose 1–30 minutes. Drag the slider, use the arrow keys, or click a number on the scale. Zero keeps the feed blocked.
-3. Click **Start**. You can close the popup. Reopen it to check the countdown or click **Block now** to end the break early.
+3. Wait 10 seconds, then click **Start break**. The feed stays blocked until you click. Changing the duration restarts the wait. Selecting zero or closing the tab cancels a pending choice.
 
-Each timer applies to that site across open and new tabs in the same Chrome profile. The timers run independently. Time keeps passing when you switch tabs. When a timer expires, blocking resumes automatically and its slider returns to zero.
+Click the toolbar icon to check the time left or choose **Block now** to end a break early. You can't extend a running timer. A new break requires another wait.
+
+Each timer applies to that site across open and new tabs in the same Chrome profile. The timers run independently and keep counting down when you close Options. When a timer expires, blocking resumes automatically and its slider returns to zero.
 
 ## Install
 
@@ -45,4 +47,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. The tests cover the popup, cross-tab timers, expiry, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. They require no account.
+Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. The tests cover the toolbar, the 10-second wait in Options, cross-tab timers, expiry, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. They require no account.

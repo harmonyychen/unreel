@@ -1,10 +1,14 @@
-// The popup and each content script share absolute deadlines, never a counter.
-// Only an active break needs a timeout. Closing the popup doesn't affect it.
+// Options, toolbar, and content scripts share only absolute deadlines.
+// Only an active break needs a timeout. Closing either view doesn't affect it.
 const UnreelTimers = (() => {
   'use strict';
 
   const minute = 60_000;
   const maxMinutes = 30;
+
+  function isActive(value, now) {
+    return Number.isSafeInteger(value) && value > now && value <= now + maxMinutes * minute;
+  }
 
   function watch(site, changed) {
     const key = site + 'Until';
@@ -12,15 +16,15 @@ const UnreelTimers = (() => {
 
     function apply(value) {
       clearTimeout(timeout);
-      const remaining = Number.isSafeInteger(value) ? value - Date.now() : 0;
-      const next = remaining > 0 && remaining <= maxMinutes * minute ? value : 0;
+      const now = Date.now();
+      const next = isActive(value, now) ? value : 0;
       if (next) {
         // A sleeping laptop may suspend the timeout clock. Check wall time
         // periodically during a break, and confirm expiry against storage.
         timeout = setTimeout(() => {
           if (next > Date.now()) apply(next);
           else read();
-        }, Math.min(remaining, 15_000));
+        }, Math.min(next - now, 15_000));
       }
       if (deadline === next) return;
       deadline = next;
@@ -58,13 +62,15 @@ const UnreelTimers = (() => {
     read();
   }
 
-  function set(site, minutes) {
-    const key = site + 'Until';
-    if (!Number.isInteger(minutes) || minutes <= 0 || minutes > maxMinutes) {
-      return chrome.storage.local.remove(key);
-    }
-    return chrome.storage.local.set({ [key]: Date.now() + minutes * minute });
+  function stop(site) {
+    return chrome.storage.local.remove(site + 'Until');
   }
 
-  return { watch, set, maxMinutes };
+  function clock(until) {
+    const seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    const pad = n => String(n).padStart(2, '0');
+    return pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
+  }
+
+  return { watch, stop, clock, maxMinutes, isActive };
 })();

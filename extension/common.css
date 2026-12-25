@@ -1,0 +1,82 @@
+:root {
+  color-scheme: light;
+  --page: #f3f7f5;
+  --surface: #fff;
+  --ink: #102f2a;
+  --muted: #516962;
+  --line: #dfe9e5;
+  --rail: #dbe5e1;
+  --accent: #13755a;
+  --on: #e3f7ed;
+  font: 14px/1.4 system-ui, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+header, h2, .state, button { display: flex; align-items: center; }
+header { gap: 9px; font-size: 22px; letter-spacing: -0.9px; font-weight: 720; }
+h1, h2 { margin: 0; }
+h2 { gap: 9px; font-size: 15px; font-weight: 650; letter-spacing: -0.35px; }
+main { display: grid; }
+section {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 4px #173e3106;
+}
+.state {
+  justify-self: end;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 520;
+  color: var(--muted);
+}
+.running .state { color: var(--accent); }
+.running .state svg { display: none; }
+.running .state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-right: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+output, button { font-variant-numeric: tabular-nums; }
+button {
+  justify-content: center;
+  padding: 0 13px;
+  height: 35px;
+  border: 0;
+  border-radius: 10px;
+  font: 620 13px/1 system-ui, sans-serif;
+  background: #113d3a;
+  color: #fff;
+  cursor: pointer;
+}
+button[data-action="stop"] { background: var(--on); color: var(--accent); }
+button:enabled:hover { filter: brightness(1.16); }
+button[data-action="stop"]:hover { filter: brightness(0.95); }
+button:enabled:active { transform: translateY(1px); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+footer { color: var(--muted); }
+#error { text-align: center; color: #af311e; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #10211f;
+    --surface: #19302d;
+    --ink: #f1fbf5;
+    --line: #28433e;
+    --muted: #b4cac4;
+    --rail: #3a544e;
+    --accent: #89e5ba;
+    --on: #274c40;
+  }
+  button:enabled { background: var(--accent); color: var(--page); }
+  #error { color: #ffb9a6; }
+}

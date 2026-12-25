@@ -14,6 +14,7 @@ const extensionId = createHash('sha256')
   .slice(0, 32)
   .replace(/./g, (digit) => String.fromCharCode(97 + parseInt(digit, 16)));
 const popupURL = 'chrome-extension://' + extensionId + '/' + manifest.action.default_popup;
+const optionsURL = 'chrome-extension://' + extensionId + '/' + manifest.options_page;
 const failures = [];
 let passed = 0;
 const check = (test, name, detail = '') => {
@@ -106,11 +107,11 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     // Confirm that Chromium actually loaded the extension before running the suite.
     check(
       manifest.action.default_popup === 'popup.html' &&
-        !manifest.options_page &&
+        manifest.options_page === 'options.html' &&
         !manifest.background &&
         manifest.permissions?.join(',') === 'storage' &&
         !manifest.host_permissions,
-      'timer popup with local storage and no worker or extra API permissions'
+      'status popup and separate Options page with only local storage permission'
     );
     await go(base + '/test/');
     await p.waitForLoadState();
@@ -328,7 +329,20 @@ const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await require('./chat-boundaries.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home });
     await require('./floating.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home });
     await require('./linkedin.cjs')({ p, go, set, check, visible, route, delay });
-    await require('./timers.cjs')({ p, ctx, base, go, set, check, visible, route, delay, home, popupURL });
+    await require('./timers.cjs')({
+      p,
+      ctx,
+      base,
+      go,
+      set,
+      check,
+      visible,
+      route,
+      delay,
+      home,
+      popupURL,
+      optionsURL,
+    });
     check(!requests.length, 'no background resource requests', requests);
   } finally {
     console.log({ passed, failures });
