@@ -139,31 +139,7 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
 #settings .field { border-radius: 9px; min-width: 0; }
 #settings .field:not(#website) { width: 128px; }
 #settings input { font: 600 14px/20px Inter, sans-serif; }
-#settings .field:has(:disabled) { opacity: .6; cursor: default; }
-#settings input:disabled { -webkit-text-fill-color: var(--ink); }
 #settings .field:has(:user-invalid), #website:user-invalid { border-color: var(--warning); }
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--muted);
-  margin-inline-end: 4px;
-}
-.toggle, .toggle input, .site-name:has(+ .toggle) { cursor: pointer; }
-.toggle input {
-  appearance: none;
-  background: var(--rail);
-  border: 1px solid var(--outline);
-  border-radius: 20px;
-  width: 34px;
-  height: 20px;
-  padding: 3px;
-}
-.toggle input::before { content: ""; display: block; background: var(--muted); border-radius: 50%; width: 12px; height: 12px; }
-.toggle input:checked { background: var(--accent); border-color: var(--accent); }
-.toggle input:checked::before { background: var(--surface); transform: translateX(14px); }
-.toggle span { min-width: 20px; }
 .website-form, #websites .limit-row {
   width: 100%;
   display: grid;
@@ -233,7 +209,6 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
   .limit-row { padding-inline: 0; gap: 8px; }
   #settings .field:not(#website) { width: 88px; gap: 4px; padding-inline: 9px; }
   .site-name { font-size: 15px; line-height: 19px; gap: 8px; }
-  .toggle span { display: none; }
   .website-form, #websites .limit-row { grid-template-columns: minmax(0, 1fr) auto; }
   .website-form > label:first-child, #websites .site-name { grid-column: 1 / -1; }
 }
@@ -252,7 +227,4 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
   #settings .tile { width: 32px; height: 32px; }
   .heading { flex-wrap: wrap; }
   .site-name { font-size: 14px; gap: 6px; }
-}
-@media (forced-colors: active) {
-  input[type="checkbox"] { appearance: auto; }
 }

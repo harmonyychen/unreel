@@ -61,7 +61,7 @@ module.exports = async (check) => {
     const x = await open('https://x.com/home');
     const website = await open('https://example.org/a');
     const tabs = [reddit, x, website];
-    const enabled = (site) => p.locator('#enable-' + site);
+    const customRow = (site) => p.locator('#websites [data-site="' + site + '"]');
     const address = p.locator('#website');
     const save = p.locator('#save');
     const checkmark = p.locator('#saved svg[aria-hidden=true]');
@@ -107,9 +107,7 @@ module.exports = async (check) => {
       'no spaces',
       'instagram.com',
       'javascript:alert(1)',
-      'www.reddit.com',
       'm.linkedin.com',
-      'x.com',
       'localhost',
       '127.0.0.1',
     ]) {
@@ -117,17 +115,32 @@ module.exports = async (check) => {
       await p.locator('#add').click();
       check(await address.evaluate((input) => !input.validity.valid), 'rejects ' + invalid);
     }
+    for (const [site, domain] of [
+      ['reddit', 'www.reddit.com'],
+      ['x', 'x.com'],
+    ]) {
+      await address.fill(domain);
+      await p.locator('#add').click();
+      const item = customRow(site);
+      await item.waitFor();
+      check(
+        (await item.locator('.site-name').innerText()).trim() === site + '.com' &&
+          (await item.locator('#limit-' + site).isEnabled()) &&
+          (await item.locator('.remove').isVisible()),
+        domain + ' is staged as an editable, removable custom website',
+      );
+    }
     await address.fill('https://www.Example.org/read?id=7');
     await p.locator('#website-limit').fill('2');
     await p.locator('#add').click();
-    const row = p.locator('#websites [data-site="example.org"]');
+    const row = customRow('example.org');
     await row.waitFor();
-    await address.fill('example.org');
-    await p.locator('#add').click();
-    check(await address.evaluate((input) => !input.validity.valid), 'duplicate domain rejected');
+    for (const duplicate of ['example.org', 'reddit.com', 'www.x.com']) {
+      await address.fill(duplicate);
+      await p.locator('#add').click();
+      check(await address.evaluate((input) => !input.validity.valid), 'rejects duplicate ' + duplicate);
+    }
     await address.clear();
-    await enabled('reddit').check();
-    await enabled('x').check();
     await p.locator('#limit-x').fill('0');
     await p.locator('#limit-reddit').fill('4');
     check(
@@ -150,6 +163,14 @@ module.exports = async (check) => {
     const requested = await p.evaluate(() => prompts[0]);
     check(requested.sort().join() === hosts.sort().join(), 'access request names only selected hosts');
     await saveOk();
+    const { dailyLimits } = await read();
+    check(
+      dailyLimits.reddit === 4 &&
+        dailyLimits.x === 0 &&
+        !('reddit.com' in dailyLimits) &&
+        !('x.com' in dailyLimits),
+      'custom feed domains use the existing Reddit and X storage keys',
+    );
     for (const tab of tabs) await display(tab, true);
     check(
       (await reddit.locator('nav').isVisible()) && (await x.locator('nav').isVisible()),
@@ -198,10 +219,11 @@ module.exports = async (check) => {
     await mockPrompt();
     await row.waitFor();
     check(
-      (await enabled('x').isChecked()) &&
-        (await enabled('reddit').isChecked()) &&
+      (await customRow('x').locator('#limit-x').inputValue()) === '0' &&
+        (await customRow('reddit').locator('#limit-reddit').inputValue()) === '4' &&
+        (await p.locator('#settings :is(input[type=checkbox], [role=switch])').count()) === 0 &&
         (await row.locator('input').inputValue()) === '2',
-      'custom list and opt-ins persist after reload',
+      'saved sites reload under Custom websites with their own limits and no switches',
     );
     await p.locator('a[href="#timers"]').click();
     await popup.locator('#reddit .allowance').filter({ hasText: /4 min/ }).waitFor();
@@ -243,7 +265,7 @@ module.exports = async (check) => {
       .filter({ hasText: /Request you next break in/ })
       .waitFor();
     await p.locator('a[href="#settings"]').click();
-    await enabled('reddit').uncheck();
+    await customRow('reddit').locator('.remove').click();
     await saveOk();
     await display(reddit, false);
     await display(website, true);
@@ -251,9 +273,9 @@ module.exports = async (check) => {
     const [updated] = await registered();
     check(
       updated.matches.length === 3 && updated.matches.every((match) => !match.includes('reddit.com')),
-      'disabling one feed keeps the other registered hosts intact',
+      'removing one feed keeps the other registered hosts intact',
     );
-    await enabled('x').uncheck();
+    await customRow('x').locator('.remove').click();
     await row.locator('.remove').click();
     await saveOk();
     for (const tab of tabs) await display(tab, false);

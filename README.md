@@ -19,11 +19,10 @@ Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps pa
 Right-click Unreel, choose **Options**, then open **Settings**. Set the **Daily break limits** to 0–30 whole minutes per site. Zero keeps breaks off every day. A limit below 5 minutes also shortens the longest available break.
 
 - **Instagram Reels** and **LinkedIn Posts** are enabled by default.
-- Turn on **Reddit** to block the home feed, popular feeds and subreddit listings. Individual discussions stay available.
-- Turn on **X** to block Home and Explore. Messages, profiles and direct posts remain available.
-- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. This blocks the whole site, including its `www.` alias, on HTTP and HTTPS. Other subdomains need their own entries. Unreel discards the path and query from a pasted URL.
+- Under **Custom websites**, enter a domain or paste a URL, choose a daily maximum and click **+ Add website**. By default this blocks the whole site, including its `www.` alias, on HTTP and HTTPS. Other subdomains need their own entries. Unreel discards the path and query from a pasted URL.
+- Adding `reddit.com` or `x.com` blocks feeds across those sites’ subdomains. Reddit discussions, X messages, profiles and individual posts remain available. If you had either feed enabled before, its existing limit appears under **Custom websites**.
 
-Click **Save settings** to apply your changes. Chrome can ask for access to the sites you selected. If you decline, your previous settings stay in effect. To stop blocking an optional site, switch it off or click **Remove**, then save again. Unreel releases that site's optional access.
+Click **Save settings** to apply your changes. Chrome can ask for access to the sites you selected. If you decline, your previous settings stay in effect. To stop blocking an optional site, click **Remove**, then save again. Unreel releases that site's optional access.
 
 A lower limit shortens any pending or active break that no longer fits. Increasing a limit keeps the time you already used and any cooldown. Removing and adding the same site again also preserves its usage and cooldown.
 

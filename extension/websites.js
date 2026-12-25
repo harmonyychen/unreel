@@ -5,8 +5,10 @@ const Websites = (() => {
   const files = ['timers.js', 'optional.js'];
   const builtins = new Map([
     ['instagram.com', 'Instagram'], ['linkedin.com', 'LinkedIn'],
-    ['reddit.com', 'Reddit'], ['x.com', 'X'],
   ]);
+  // Preserve existing feed timers and permissions when a domain is added again.
+  const feeds = new Map([['reddit', 'reddit.com'], ['x', 'x.com']]);
+  const domain = site => feeds.get(site) ?? site;
 
   function normalize(input) {
     const text = typeof input === 'string' ? input.trim() : '';
@@ -43,14 +45,17 @@ const Websites = (() => {
         throw new Error('Use the existing ' + name + ' setting for this website.');
       }
     }
+    for (const [site, hostname] of feeds) {
+      if (host === hostname || host.endsWith('.' + hostname)) return site;
+    }
     return host;
   }
 
   function originsFor(sites) {
     const origins = new Set();
     for (const site of sites) {
-      if (site === 'reddit' || site === 'x') {
-        origins.add('*://*.' + site + '.com/*');
+      if (feeds.has(site)) {
+        origins.add('*://*.' + domain(site) + '/*');
       } else {
         const host = normalize(site);
         origins.add('*://' + host + '/*');
@@ -115,5 +120,5 @@ const Websites = (() => {
     }));
   }
 
-  return { normalize, request, sync, release };
+  return { domain, normalize, request, sync, release };
 })();

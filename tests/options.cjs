@@ -10,7 +10,6 @@ module.exports = async ({ page, check }) => {
   const advance = (ms) => page.clock.fastForward(ms);
   const input = (site) => page.locator('#' + site + ' input[type=number]');
   const limit = (site) => page.locator('#limit-' + site);
-  const optIn = (site) => page.locator('#enable-' + site);
   const save = page.locator('#save');
   const savedIcon = page.locator('#save + #saved[role=status] svg[aria-hidden=true]');
   const saveLimits = async (ig, li) => {
@@ -44,18 +43,23 @@ module.exports = async ({ page, check }) => {
 
   check(
     (await start('reddit').isHidden()) && (await start('x').isHidden()),
-    'optional timers stay off until enabled',
+    'Reddit and X have no timers before they are added',
   );
   await navigate('settings');
   const before = await read();
   const originalButton = await save.boundingBox();
   check(await savedIcon.isHidden(), 'settings opens without a success checkmark');
+  const platforms = await page
+    .locator('#platforms [data-site]')
+    .evaluateAll((rows) => rows.map((row) => row.dataset.site));
+  const switches = page.locator('#settings :is(input[type=checkbox], [role=switch])');
   check(
-    (await limit('instagram').inputValue()) === '30' &&
+    platforms.join() === 'instagram,linkedin' &&
+      (await limit('instagram').inputValue()) === '30' &&
       (await limit('linkedin').inputValue()) === '30' &&
-      !(await optIn('reddit').isChecked()) &&
-      !(await optIn('x').isChecked()),
-    'daily limits default to 30 minutes with Reddit and X unchecked',
+      (await page.locator('#websites [data-site]').count()) === 0 &&
+      (await switches.count()) === 0,
+    'only Instagram and LinkedIn have default 30-minute limits and Settings has no switches',
   );
   for (const invalid of ['31', '-1', '1.5']) {
     await limit('instagram').fill(invalid);

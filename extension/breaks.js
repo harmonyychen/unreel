@@ -209,5 +209,5 @@ const Breaks = (() => {
     return observe(site, paint, signal);
   }
 
-  return { sites, optional, lock, saveLimits, bind, card, clock, showStatus, update, watch };
+  return { sites, defaults, optional, lock, saveLimits, bind, card, clock, showStatus, update, watch };
 })();

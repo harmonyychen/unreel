@@ -24,12 +24,10 @@ const Settings = (() => {
   function row(site, minutes) {
     const item = document.querySelector('#limit-row').content.firstElementChild.cloneNode(true);
     const title = item.querySelector('.site-name');
-    const toggle = item.querySelector('.toggle');
-    const enable = toggle.querySelector('input');
     const field = item.querySelector('input[type=number]');
     const remove = item.querySelector('.remove');
-    const builtin = Object.hasOwn(Breaks.sites, site);
-    const name = builtin ? Breaks.sites[site] : site;
+    const builtin = Object.hasOwn(Breaks.defaults, site);
+    const name = builtin ? Breaks.sites[site] : Websites.domain(site);
     item.dataset.site = site;
     title.append(name);
     field.id = title.htmlFor = 'limit-' + site;
@@ -41,7 +39,7 @@ const Settings = (() => {
       remove.remove();
     } else {
       title.querySelector('.tile').remove();
-      remove.setAttribute('aria-label', 'Remove ' + site);
+      remove.setAttribute('aria-label', 'Remove ' + name);
       remove.addEventListener('click', () => {
         item.remove();
         clearMessage();
@@ -49,17 +47,6 @@ const Settings = (() => {
       });
     }
 
-    if (site === 'reddit' || site === 'x') {
-      enable.id = title.htmlFor = 'enable-' + site;
-      enable.setAttribute('aria-label', 'Block the ' + name + ' feed');
-      enable.checked = minutes !== undefined;
-      const update = () => {
-        field.disabled = !enable.checked;
-        toggle.querySelector('span').textContent = enable.checked ? 'On' : 'Off';
-      };
-      enable.addEventListener('change', update);
-      update();
-    } else toggle.remove();
     (builtin ? platforms : websites).append(item);
   }
 
@@ -67,10 +54,7 @@ const Settings = (() => {
     current = limits;
     platforms.replaceChildren();
     websites.replaceChildren();
-    for (const site of Object.keys(Breaks.sites)) row(site, limits[site]);
-    for (const site of Object.keys(limits)) {
-      if (!Object.hasOwn(Breaks.sites, site)) row(site, limits[site]);
-    }
+    for (const [site, minutes] of Object.entries(limits)) row(site, minutes);
     if (!busy) save.disabled = false;
   }
 
@@ -84,7 +68,8 @@ const Settings = (() => {
       row(site, daily.valueAsNumber);
       address.value = '';
       daily.value = 30;
-      inform('Select Save settings to block ' + site + '.');
+      const target = Breaks.sites[site] ? 'the ' + Breaks.sites[site] + ' feed' : site;
+      inform('Select Save settings to block ' + target + '.');
       address.focus();
       return true;
     } catch (error) {
@@ -113,8 +98,7 @@ const Settings = (() => {
     if (address.value.trim() && !stageWebsite()) return;
     const limits = {};
     for (const item of form.querySelectorAll('.limit-row')) {
-      const input = item.querySelector('input[type=number]');
-      if (!input.disabled) limits[item.dataset.site] = input.valueAsNumber;
+      limits[item.dataset.site] = item.querySelector('input[type=number]').valueAsNumber;
     }
     const selected = Breaks.optional(limits);
     const previous = current;
