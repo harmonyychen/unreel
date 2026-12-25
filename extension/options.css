@@ -37,8 +37,11 @@ section {
   min-height: 180px;
   gap: 10px;
 }
-section.setup { min-height: 199px; gap: 9px; }
-.setup.full .allowance { display: none; }
+section [data-action="cancel"]:enabled {
+  background: var(--idle);
+  color: var(--idle-ink);
+}
+section [data-action="cancel"]:hover { background: var(--rail); }
 section.running { min-height: 250px; }
 #settings section { min-height: 230px; }
 .selection { display: flex; align-items: center; gap: 9px; cursor: pointer; }
@@ -109,7 +112,6 @@ progress::-webkit-progress-value { background: var(--green); border-radius: 6px;
 @media (max-width: 742px) {
   .cards { grid-template-columns: 1fr; }
   main { max-width: 530px; }
-  section.setup { min-height: 185px; }
   section.running { min-height: 230px; }
   #settings section { min-height: 214px; }
 }

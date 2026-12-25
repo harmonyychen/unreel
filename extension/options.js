@@ -23,6 +23,7 @@ function makeCard(site) {
   const { minutes, selected } = controls(section);
   const defaults = controls(pref);
   const choose = section.querySelector('[data-action=choose]');
+  const cancel = section.querySelector('[data-action=cancel]');
   const partial = section.querySelector('.partial');
   partial.id = site + '-hint';
   const track = section.querySelector('progress');
@@ -33,9 +34,10 @@ function makeCard(site) {
   minutes.setAttribute('aria-describedby', partial.id);
   defaults.minutes.setAttribute('aria-label', name + ' default duration in minutes');
   defaults.selected.setAttribute('aria-label', 'Select ' + name + ' by default');
-  choose.setAttribute('aria-label', 'Set up a break for ' + name);
+  choose.setAttribute('aria-label', 'Start break for ' + name);
+  cancel.setAttribute('aria-label', 'Cancel break request for ' + name);
 
-  const card = { site, section, minutes, selected, defaults, choose, partial };
+  const card = { site, section, minutes, selected, defaults, choose, cancel, partial };
   for (const field of [minutes, defaults.minutes]) {
     field.title = 'Choose 1–5 minutes. Zero keeps this site blocked.';
     field.addEventListener('focus', () => field.select());
@@ -47,15 +49,22 @@ function makeCard(site) {
   selected.addEventListener('change', beginWait);
   choose.addEventListener('click', () => {
     card.editing = true;
-    selected.checked = true;
     refreshLayout();
+    if (selected.checked && minutes.valueAsNumber > 0) beginWait();
     minutes.focus();
+  });
+  cancel.addEventListener('click', () => {
+    resetCard(card);
+    refreshLayout();
+    choose.focus();
+  });
+  section.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && card.editing) cancel.click();
   });
 
   card.render = ({ active, remaining, cooldownUntil }, record, now) => {
     const mode = active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
     const limit = mode === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
-    section.classList.toggle('full', remaining === dailyMs);
     // A focus refresh or countdown tick must not erase a pending edit.
     if (card.mode !== mode || card.limit !== limit) {
       card.mode = mode;
@@ -79,19 +88,17 @@ function resetCard(card) {
   card.selected.checked = card.preset.selected;
 }
 
-// Only offer editors for eligible sites. While a break is running, the other
-// sites stay compact until the user chooses one to set up another break.
+// Opening the dashboard never selects a break, even with saved durations.
 function refreshLayout() {
-  const running = cards.some(card => card.mode === 'running');
   for (const card of cards) {
-    const { section, mode, selected, minutes, choose } = card;
-    const edit = mode === 'ready' && (!running || card.editing);
-    section.classList.toggle('setup', edit);
+    const { section, mode, selected, minutes, choose, cancel } = card;
+    const edit = mode === 'ready' && card.editing;
     selected.hidden = selected.disabled = minutes.disabled = !edit;
     section.querySelector('.duration').hidden = !edit;
     section.querySelector('.state').hidden = edit;
     section.querySelector('.countdown').hidden = mode !== 'running';
     choose.hidden = mode !== 'ready' || edit;
+    cancel.hidden = !edit;
     const status = mode === 'running' ? 'On break' : mode === 'ready' ? 'No active break' : 'Blocked';
     Breaks.showStatus(section, status);
   }
@@ -157,6 +164,10 @@ start.addEventListener('click', async () => {
   if (performance.now() < readyAt) return;
   saving = start.disabled = true;
   cancelWait();
+  for (const card of cards) {
+    if (!requests.some(entry => entry.site === card.site)) resetCard(card);
+  }
+  refreshLayout();
   await Promise.all(requests.map(({ site, duration }) => Breaks.update(site, (_, state, now) => {
     if (state.active || state.cooldownUntil || duration > state.remaining ||
         !Number.isSafeInteger(duration) || duration <= 0 || duration > maxMinutes * minute) return;
@@ -178,8 +189,11 @@ function navigate() {
     else link.removeAttribute('aria-current');
   }
   saved.textContent = '';
-  if (switching) cancelWait();
-  updateStart();
+  if (switching) {
+    cancelWait();
+    for (const card of cards) if (card.editing) resetCard(card);
+    refreshLayout();
+  }
 }
 
 function loadDefaults(values) {

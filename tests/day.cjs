@@ -4,14 +4,15 @@ module.exports = async ({ ctx, optionsURL, check }) => {
   const page = await ctx.newPage();
   const minute = 60_000;
   const site = page.locator('#instagram');
+  const choose = site.locator('[data-action=choose]');
   const duration = site.locator('input[type="number"]');
   const start = page.locator('#start');
-  const locked = async () => (await duration.isHidden()) || (await duration.isDisabled());
+  const locked = async () => (await choose.isHidden()) && (await duration.isDisabled());
   const advance = (ms) => page.clock.fastForward(ms);
   const record = () =>
     page.evaluate(async () => (await chrome.storage.local.get('instagramBreak')).instagramBreak);
   const takeBreak = async (minutes = 5) => {
-    await site.locator('input[type="number"]:enabled').waitFor();
+    await choose.click();
     await duration.fill(String(minutes));
     if (minutes === 1) {
       const preview = site.locator('.partial');
@@ -52,7 +53,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
       'seventh break blocked after cooldown and reload'
     );
     check(
-      await page.locator('#linkedin input[type="number"]').isEnabled(),
+      await page.locator('#linkedin [data-action=choose]').isVisible(),
       'LinkedIn still available after six Instagram breaks'
     );
 
@@ -61,8 +62,8 @@ module.exports = async ({ ctx, optionsURL, check }) => {
     check(await locked(), 'daily limit lasts until local midnight');
     await advance(1);
     check(
-      (await duration.isVisible()) && (await duration.isEnabled()) && (await duration.inputValue()) === '0',
-      'midnight restores the duration editor at zero'
+      (await choose.isVisible()) && (await duration.isHidden()) && (await duration.inputValue()) === '0',
+      'midnight restores the main card without opening an editor'
     );
 
     // An early stop may leave less than a whole minute at the end of the day.
@@ -73,7 +74,7 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         instagramBreak: { site: 'instagram', start: end - 30_000, end, spent: 29 * 60_000 },
       });
     });
-    await site.locator('input[type="number"][max="1"]').waitFor();
+    await site.locator('input[type="number"][max="1"]').waitFor({ state: 'attached' });
     const last = await takeBreak(1);
     check(last.end - last.start === 30_000, 'last break capped at the exact 30 seconds remaining');
     await advance(30_000);

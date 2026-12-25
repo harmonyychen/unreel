@@ -31,9 +31,29 @@ module.exports = async ({
   const unavailable = async (control) => (await control.isHidden()) || (await control.isDisabled());
   const locked = async (site, tab = options) =>
     (await unavailable(duration(site, tab))) && (await unavailable(button(site, 'choose', tab)));
+  const checkIdle = async (site) => {
+    const section = options.locator('#' + site);
+    const choose = button(site, 'choose');
+    await choose.waitFor({ state: 'visible', timeout: 4000 });
+    check(
+      (await choose.isEnabled()) && /start break/i.test(await choose.innerText()) &&
+        (await section.locator('.state').filter({ hasText: /no active break/i }).isVisible()) &&
+        (await section.locator('.allowance').isVisible()),
+      site + ' offers a break directly on the idle card'
+    );
+    check(
+      (await duration(site).isHidden()) && (await included(site).isHidden()) &&
+        (await button(site, 'cancel').isHidden()),
+      site + ' keeps setup controls hidden until requested'
+    );
+  };
   const openEditor = async (site, tab = options) => {
     await button(site, 'choose', tab).click({ timeout: 4000 });
     await duration(site, tab).waitFor({ state: 'visible' });
+    check(
+      (await button(site, 'cancel', tab).isVisible()) && (await tab.locator('#start').isVisible()),
+      site + ' opens an editor that can be cancelled'
+    );
   };
   const minute = 60_000;
   const cooldown = 30 * minute;
@@ -58,8 +78,7 @@ module.exports = async ({
     await seed({ ...ended, start: end - (ended.end - ended.start), end });
     await delay(100);
     check(await locked(site), site + ' cannot start during a partial cooldown');
-    // The other site is still on break, so eligibility restores the per-site chooser.
-    await button(site, 'choose').waitFor({ state: 'visible', timeout: 4000 });
+    await checkIdle(site);
     check(Date.now() >= end + cooldown, site + ' cooldown lasts 30 minutes after the actual end');
   };
   const checkToolbar = async (state) => {
@@ -191,10 +210,9 @@ module.exports = async ({
     for (const site of sites) {
       for (const tab of [popup, options]) {
         const allowance = tab.locator('#' + site + ' .allowance');
-        await allowance.filter({ hasText: /30 min left today/ }).waitFor({
-          state: tab === popup ? 'visible' : 'attached',
-        });
+        await allowance.filter({ hasText: /30 min left today/ }).waitFor({ state: 'visible' });
       }
+      await checkIdle(site);
       const bounds = await duration(site).evaluate((el) => [el.min, el.max, el.step || '1', el.value]);
       check(bounds.join(',') === '0,5,1,0', site + ' starts at zero with one-minute steps', bounds);
       check(await included(site).isChecked(), site + ' initially included');
@@ -204,6 +222,9 @@ module.exports = async ({
     }
 
     check((await startButton().count()) === 1, 'one shared Start button');
+    check(await startButton().isHidden(), 'first visit opens the two idle cards without setup');
+    await openEditor('instagram');
+    await checkIdle('linkedin');
     check(await startButton().isDisabled(), 'zero minutes cannot start a break');
     await included('instagram').uncheck();
     await duration('instagram').fill('3');
@@ -211,7 +232,23 @@ module.exports = async ({
     check(await startButton().isDisabled(), 'edited minutes require a wait');
     check(!(await record('instagram')), 'choosing minutes does not start a break');
     await feeds(false, false);
+    await button('instagram', 'cancel').click();
+    await checkIdle('instagram');
+    check(
+      (await startButton().isHidden()) && !(await record('instagram')),
+      'cancelling the only editor returns to idle without granting access'
+    );
+    await openEditor('instagram');
+    check((await duration('instagram').inputValue()) === '0', 'cancel discards the pending duration');
+    await duration('instagram').fill('3');
     await options.reload();
+    for (const site of sites) await checkIdle(site);
+    check(await startButton().isHidden(), 'reload returns to idle cards');
+    await options.locator('nav a[href="#settings"]').click();
+    await options.locator('#settings').waitFor({ state: 'visible' });
+    await options.locator('nav a[href="#timers"]').click();
+    for (const site of sites) await checkIdle(site);
+    await openEditor('instagram');
     check(
       (await duration('instagram').inputValue()) === '0' && (await startButton().isDisabled()),
       'reloading Options forgets a pending selection'
@@ -219,12 +256,15 @@ module.exports = async ({
     await duration('instagram').fill('3');
     await duration('instagram').fill('0');
     check(await startButton().isDisabled(), 'selecting zero leaves blocking on');
+    await openEditor('linkedin');
+    check(await duration('instagram').isVisible(), 'opening LinkedIn keeps the Instagram editor open');
     await duration('linkedin').fill('5');
     await duration('linkedin').fill('0');
 
     const instagram = await start('instagram');
     await feeds(true, false);
-    check(await button('linkedin', 'choose').isVisible(), 'Instagram break leaves LinkedIn available');
+    await checkIdle('linkedin');
+    check(await startButton().isHidden(), 'confirming a break closes the other zero-minute editor');
     check(!(await record('linkedin')), 'zero minutes excludes LinkedIn from the first break');
     const linkedin = await start('linkedin', true);
     await feeds(true, true);
@@ -327,10 +367,7 @@ module.exports = async ({
       const start = Math.max(midnight, end - 5 * minute);
       await seed({ site, start, end, spent: 30 * minute - (end - start) });
       await restricted(site, /Daily limit reached.*midnight/i);
-      check(
-        (await duration(other).isVisible()) && (await duration(other).isEnabled()),
-        site + ' limit leaves ' + other + ' available'
-      );
+      await checkIdle(other);
       check(
         /30/.test(await options.locator('#' + other + ' .allowance').innerText()),
         other + ' retains its own daily allowance'

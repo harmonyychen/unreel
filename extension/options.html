@@ -23,7 +23,7 @@
     <div id="timers">
       <header>
         <h1>Break timers</h1>
-        <button id="start" disabled>Start now</button>
+        <button id="start" hidden disabled>Start now</button>
       </header>
       <div class="cards"></div>
       <span class="sr-only" id="notice" role="status"></span>
@@ -43,11 +43,11 @@
     <section>
       <div class="heading">
         <h2><span class="tile"><img alt=""></span></h2>
-        <input type="checkbox" checked disabled>
+        <input type="checkbox" checked hidden disabled>
         <div class="state" role="status" hidden><span>Blocked</span></div>
       </div>
       <span class="allowance"></span>
-      <label class="duration">
+      <label class="duration" hidden>
         <span>Duration <span class="partial"></span></span>
         <span class="field"><input type="number" inputmode="numeric" min="0" max="5" step="1" value="0" disabled>min</span>
       </label>
@@ -57,6 +57,7 @@
       </div>
       <button data-action="stop" hidden>End break</button>
       <button data-action="choose" hidden>Start break</button>
+      <button data-action="cancel" hidden>Cancel</button>
       <div class="restriction" hidden></div>
     </section>
   </template>

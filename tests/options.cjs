@@ -1,6 +1,7 @@
 // Called at the end of the simulated day, with the context clock paused.
 module.exports = async ({ page, check }) => {
   const start = page.locator('#start');
+  const choose = (site) => page.locator('#' + site + ' [data-action=choose]');
   const minute = 60_000;
   const advance = (ms) => page.clock.fastForward(ms);
   const input = (site) => page.locator('#' + site + ' input[type=number]');
@@ -40,7 +41,12 @@ module.exports = async ({ page, check }) => {
 
   await advance(minute * 24 * 60);
   await page.reload();
-  await page.locator('#instagram input[type=number]:enabled').waitFor();
+  await choose('instagram').waitFor();
+  await choose('linkedin').waitFor();
+  check(
+    (await start.isHidden()) && (await input('instagram').isHidden()) && (await input('linkedin').isHidden()),
+    'saved defaults still open directly on both timer cards'
+  );
   check(
     (await input('instagram').inputValue()) === '5' &&
       (await input('linkedin').inputValue()) === '2' &&
@@ -49,13 +55,15 @@ module.exports = async ({ page, check }) => {
     'independent default durations and selection survive reload'
   );
   await advance(60_000);
-  await start.click();
+  await choose('instagram').click();
+  check(await choose('linkedin').isVisible(), 'starting one request leaves the other site on its main card');
   check(
     (await start.isDisabled()) && (await read()).instagramBreak.end === before.instagramBreak.end,
     'even prefilled durations require an intentional ten-second wait'
   );
   await advance(9999);
   check(await start.isDisabled(), 'defaults do not shorten the wait');
+  await choose('linkedin').click();
   await include('linkedin').check();
   await advance(9999);
   check(await start.isDisabled(), 'including a second site restarts the wait');
@@ -81,10 +89,11 @@ module.exports = async ({ page, check }) => {
   check(await page.locator('#instagram.running').isVisible(), 'shorter break expires independently');
 
   await advance(35 * minute);
+  await choose('instagram').click();
   await input('instagram').fill('6');
   check(
     (await start.isDisabled()) && (await input('instagram').getAttribute('aria-invalid')) === 'true',
-    'setup rejects a six-minute break'
+    'inline duration rejects a six-minute break'
   );
   await input('instagram').fill('1');
   await advance(10_000);

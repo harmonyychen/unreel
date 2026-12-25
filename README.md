@@ -7,10 +7,10 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 Instagram and LinkedIn each get **30 minutes per day**. Each break lasts up to **5 minutes**. When it ends, that site stays blocked for **30 minutes** before you can request another break.
 
 1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
-2. On **Break timer**, enter 1–5 minutes for Instagram Reels, LinkedIn, or both. The checked sites with a positive duration start together. Uncheck a site or enter zero to keep it blocked. If less time remains today, Unreel caps the break at that amount.
-3. Wait 10 seconds, then click **Start now**. Changing the duration or selection restarts the wait. The feeds stay blocked until you confirm.
+2. The dashboard opens with Instagram Reels and LinkedIn. Each card shows the time left today and any active timer or cooldown. Click **Start break** on either card to choose 1–5 minutes there. To start both together, open both cards. Unchecked sites and zero-minute durations stay blocked.
+3. Wait 10 seconds, then click **Start now**. Changes to the duration or selected sites restart the wait. **Cancel** or Escape closes the card’s controls without using any time.
 
-**Settings** lets you save a default duration and selection for each site. The initial duration is zero. If you use the saved values without editing them, click **Begin 10s wait**, then **Start now**. Saving settings never starts a break or resets your daily balance.
+**Settings** lets you save a duration and selection for each site. The initial duration is zero. A saved duration only applies when you click **Start break** on that site. Unreel caps the duration at your remaining time for the day. Saving settings never starts a break or resets your daily balance.
 
 Click the toolbar icon to see your daily balances, timers and cooldowns. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
 
