@@ -2,7 +2,7 @@
 const Breaks = (() => {
   'use strict';
 
-  const { key, read, observe, status } = UnreelTimers;
+  const { key, read, observe, status, dailyMs } = UnreelTimers;
   const error = document.querySelector('#error');
 
   const sites = { instagram: 'Instagram Reels', linkedin: 'LinkedIn' };
@@ -54,11 +54,21 @@ const Breaks = (() => {
   function watch(section, render) {
     const site = section.id;
     const name = section.querySelector('h2').textContent.trim();
+    const cancel = section.querySelector('[data-action="cancel"]');
     const stop = section.querySelector('[data-action="stop"]');
     const allowance = section.querySelector('.allowance');
     const restriction = section.querySelector('.restriction');
     let timer, started;
 
+    cancel.setAttribute('aria-label', 'Cancel countdown for ' + name);
+    cancel.addEventListener('click', () => {
+      const expected = started;
+      update(site, (record, state, now) => {
+        if (!state.pending || record.start !== expected) return;
+        // Retain today's balance without charging a break or a cooldown.
+        return { site, start: now, end: now, spent: dailyMs - state.remaining, cancelled: true };
+      });
+    });
     stop.setAttribute('aria-label', 'End break for ' + name);
     stop.addEventListener('click', () => {
       const expected = started;
@@ -72,9 +82,12 @@ const Breaks = (() => {
       clearTimeout(timer);
       const now = Date.now();
       const state = status(record, now);
-      const { remaining, active, cooldownUntil, invalid } = state;
+      const { remaining, pending, active, cooldownUntil, invalid } = state;
       started = record?.start;
+      cancel.hidden = !pending;
       stop.hidden = !active;
+      section.classList.toggle('waiting', !!pending);
+      if (pending) showStatus(section, 'Starts in ' + Math.ceil((record.start - now) / 1000) + 's');
       section.classList.toggle('running', active);
 
       const seconds = Math.ceil(remaining / 1000);
@@ -93,7 +106,7 @@ const Breaks = (() => {
       render(state, record, now);
 
       const midnight = new Date(now).setHours(24, 0, 0, 0);
-      const until = active ? record.end : remaining && cooldownUntil;
+      const until = pending ? record.start : active ? record.end : remaining && cooldownUntil;
       const delay = until ? Math.min(1000, until - now) : midnight - now;
       timer = setTimeout(() => paint(record), Math.min(delay, midnight - now));
     }

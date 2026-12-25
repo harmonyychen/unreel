@@ -4,6 +4,9 @@
   src: url("fonts/inter-latin.woff2") format("woff2");
 }
 :root {
+  --control-height: 40px;
+  --control-gap: 12px;
+  --action-width: 112px;
   --page: #f5f8f4;
   --sidebar: #fbfcf9;
   --surface: #fff;
@@ -58,22 +61,26 @@ h2 { gap: 11px; font: 600 17px/24px Inter, sans-serif; letter-spacing: -0.3px; }
 .state::before { content: ""; width: 6px; height: 6px; background: url("icons/idle-indicator.svg"); }
 .running .state { background: var(--highlight); color: var(--accent); }
 .running .state::before { background-image: url("icons/active-indicator.svg"); }
+.waiting .state { font-variant-numeric: tabular-nums; }
 button {
-  padding: 8px 12px;
-  border: 0;
+  height: var(--control-height);
+  min-width: var(--action-width);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  white-space: nowrap;
   border-radius: 10px;
   background: #174d39;
   color: white;
   font: 600 13px/20px Inter, sans-serif;
   cursor: pointer;
 }
-button[data-action="stop"] {
+button:is([data-action="stop"], [data-action="cancel"]) {
   background: var(--surface);
   color: var(--accent);
-  border: 1px solid #cedbd0;
+  border-color: #cedbd0;
 }
 button:enabled:hover { background: #21684d; }
-button[data-action="stop"]:hover { background: var(--highlight); }
+button:is([data-action="stop"], [data-action="cancel"]):hover { background: var(--highlight); }
 button:enabled:active { transform: translateY(1px); }
 button:disabled { background: #536c61; cursor: default; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
@@ -99,7 +106,7 @@ button:disabled { background: #536c61; cursor: default; }
     --outline: #4e695a;
     --warning: #ffada4;
   }
-  button:enabled:not([data-action="stop"]) { background: var(--accent); color: var(--page); }
-  button[data-action="stop"] { border-color: var(--outline); }
+  button:enabled:not([data-action="stop"], [data-action="cancel"]) { background: var(--accent); color: var(--page); }
+  button:is([data-action="stop"], [data-action="cancel"]) { border-color: var(--outline); }
   .state::before, .brand span img { filter: brightness(1.6); }
 }

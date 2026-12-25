@@ -1,7 +1,6 @@
 'use strict';
 
-const { maxMinutes, minute, dailyMs } = UnreelTimers;
-const waitMs = 10_000;
+const { maxMinutes, minute, dailyMs, waitMs } = UnreelTimers;
 const timers = document.querySelector('#timers');
 const settings = document.querySelector('#settings');
 const save = document.querySelector('#save');
@@ -9,7 +8,7 @@ const saved = document.querySelector('#saved');
 const error = document.querySelector('#error');
 const cards = Object.keys(Breaks.sites).map(makeCard);
 
-// Keep each request local to its card. Only confirmed breaks go into storage.
+// Editing stays local. A click schedules both boundaries for all open tabs.
 function makeCard(site) {
   const section = Breaks.card(site, '#controls', '#timers .cards');
   const pref = Breaks.card(site, '#defaults', '#settings .cards', 'default-' + site);
@@ -19,9 +18,9 @@ function makeCard(site) {
   };
   const actions = section.querySelector('.actions');
   const minutes = actions.querySelector('input');
-  const start = actions.querySelector('button');
+  const start = actions.querySelector('[data-action=start]');
+  const cancel = actions.querySelector('[data-action=cancel]');
   const partial = section.querySelector('.partial');
-  const notice = section.querySelector('.notice');
   const countdown = section.querySelector('.countdown');
   const track = section.querySelector('progress');
   const output = section.querySelector('output');
@@ -36,74 +35,69 @@ function makeCard(site) {
     field.addEventListener('focus', () => field.select());
   }
 
-  let mode, limit = 0, preset = 0, pending = 0, readyAt = 0, timeout, saving = false;
+  let mode, limit = 0, preset = 0, saving = false;
+
   function duration() {
     if (mode !== 'ready' || !minutes.validity.valid || !minutes.valueAsNumber) return 0;
     return Math.min(minutes.valueAsNumber * minute, limit);
   }
 
   function showRequest() {
-    clearTimeout(timeout);
-    const ms = duration();
+    const ms = mode === 'waiting' ? limit : duration();
     const invalid = mode === 'ready' && !minutes.validity.valid;
     minutes.setAttribute('aria-invalid', String(invalid));
     partial.textContent = invalid ? 'Enter 0–' + minutes.max + ' whole minutes' :
       ms % minute ? 'Limited to ' + Breaks.clock(ms, true) + ' left today' : '';
     partial.hidden = !partial.textContent;
-    const left = Math.max(0, readyAt - performance.now());
-    start.disabled = saving || !ms || left > 0;
-    start.textContent = left ? 'Ready in ' + Math.ceil(left / 1000) + 's' : pending ? 'Start now' : 'Start break';
-    start.setAttribute('aria-label', start.textContent + ' for ' + name);
-    notice.textContent = pending && !left ? name + ' break ready. Click Start now to confirm.' : '';
-    if (left) timeout = setTimeout(showRequest, Math.min(1000, Math.ceil(left)));
+    minutes.disabled = saving || mode !== 'ready';
+    start.disabled = minutes.disabled || !ms;
   }
 
   function reset() {
-    pending = readyAt = 0;
-    minutes.value = Math.min(preset, Math.ceil(limit / minute));
+    const maximum = Math.ceil(limit / minute);
+    minutes.value = mode === 'waiting' ? maximum : Math.min(preset, maximum);
     showRequest();
   }
 
-  function beginWait() {
-    pending = duration();
-    readyAt = pending ? performance.now() + waitMs : 0;
-    showRequest();
-  }
-
-  minutes.addEventListener('input', beginWait);
+  minutes.addEventListener('input', showRequest);
+  start.setAttribute('aria-label', 'Start break for ' + name);
   actions.addEventListener('keydown', event => {
-    if (event.key === 'Escape') reset();
+    if (event.key !== 'Escape') return;
+    if (mode === 'waiting') cancel.click();
+    else reset();
   });
+
   start.addEventListener('click', async () => {
     const ms = duration();
     if (saving || timers.hidden || !ms) return;
-    // Opening the page with a saved duration never starts the wait.
-    if (pending !== ms) return beginWait();
-    if (performance.now() < readyAt) return;
-    saving = start.disabled = minutes.disabled = true;
-    const ok = await Breaks.update(site, (_, state, now) => {
-      if (state.active || state.cooldownUntil || ms > state.remaining ||
-          !Number.isSafeInteger(ms) || ms <= 0 || ms > maxMinutes * minute) return;
-      return { site, start: now, end: now + ms, spent: dailyMs - state.remaining };
-    });
-    if (!ok) await refresh();
-    saving = false;
-    minutes.disabled = mode !== 'ready';
+    saving = true;
     showRequest();
+    const ok = await Breaks.update(site, (_, state, now) => {
+      if (state.pending || state.active || state.cooldownUntil || ms > state.remaining ||
+          !Number.isSafeInteger(ms) || ms <= 0 || ms > maxMinutes * minute) return;
+      const start = now + waitMs;
+      return { site, requestedAt: now, start, end: start + ms, spent: dailyMs - state.remaining };
+    });
+    await refresh();
+    saving = false;
+    showRequest();
+    if (ok && mode === 'waiting' && !timers.hidden) cancel.focus({ preventScroll: true });
   });
 
-  function render({ active, remaining, cooldownUntil }, record, now) {
-    const next = active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
-    const available = next === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
-    // Focus events and unrelated clock ticks must not reset a pending wait.
+  function render({ pending, active, remaining, cooldownUntil }, record, now) {
+    const next = pending ? 'waiting' : active ? 'running' : cooldownUntil || !remaining ? 'locked' : 'ready';
+    const available = pending ? record.end - record.start :
+      next === 'ready' ? Math.min(maxMinutes * minute, remaining) : 0;
+    // Focus events and countdown ticks must not erase edits on an idle card.
     if (mode !== next || limit !== available) {
       mode = next;
       limit = available;
       minutes.max = Math.ceil(limit / minute);
-      actions.hidden = minutes.disabled = mode !== 'ready';
+      actions.hidden = !pending && mode !== 'ready';
+      start.hidden = mode !== 'ready';
       countdown.hidden = !active;
       section.querySelector('.state').hidden = false;
-      Breaks.showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
+      if (!pending) Breaks.showStatus(section, active ? 'On break' : limit ? 'No active break' : 'Blocked');
       reset();
     }
     if (active) {

@@ -6,14 +6,15 @@ module.exports = async ({ ctx, optionsURL, check }) => {
   const site = page.locator('#instagram');
   const duration = site.locator('input[type="number"]');
   const start = site.locator('[data-action=start]');
+  const cancel = site.locator('[data-action=cancel]');
+  const stop = site.locator('[data-action=stop]');
   const locked = async () => (await start.isHidden()) && (await duration.isDisabled());
   const advance = (ms) => page.clock.fastForward(ms);
   const record = () =>
     page.evaluate(async () => (await chrome.storage.local.get('instagramBreak')).instagramBreak);
   const takeBreak = async (minutes = 5) => {
-    await duration.waitFor();
-    if (Number(await duration.inputValue()) === minutes) await start.click();
-    else await duration.fill(String(minutes));
+    await site.locator('input[type=number]:enabled').waitFor();
+    if (Number(await duration.inputValue()) !== minutes) await duration.fill(String(minutes));
     if (minutes === 1) {
       const preview = site.locator('.partial');
       check(
@@ -21,9 +22,30 @@ module.exports = async ({ ctx, optionsURL, check }) => {
         'Options displays the exact 30 seconds left before starting'
       );
     }
-    await advance(10_000);
+    const balance = await site.locator('.allowance').innerText();
+    const clickedAt = await page.evaluate(() => Date.now());
     await start.click();
-    await site.locator('[data-action="stop"]').waitFor();
+    await cancel.waitFor();
+    const pending = await record();
+    check(
+      pending.requestedAt === clickedAt &&
+        pending.start === clickedAt + 10_000 &&
+        /Starts in 10s/.test(await site.locator('.state').innerText()),
+      'one click schedules a break exactly ten seconds later'
+    );
+    await advance(9999);
+    check(
+      (await cancel.isVisible()) &&
+        (await stop.isHidden()) &&
+        (await site.locator('.allowance').innerText()) === balance,
+      'the last millisecond of waiting is cancellable and free'
+    );
+    await advance(1);
+    await stop.waitFor();
+    check(
+      (await cancel.isHidden()) && (await record()).start === pending.start,
+      'break starts automatically at the saved deadline'
+    );
     return record();
   };
 
@@ -59,7 +81,11 @@ module.exports = async ({ ctx, optionsURL, check }) => {
     check(await locked(), 'daily limit lasts until local midnight');
     await advance(1);
     check(
-      (await start.isVisible()) && (await duration.isEnabled()) && (await duration.inputValue()) === '5',
+      (await start.isVisible()) &&
+        (await start.isEnabled()) &&
+        (await duration.isEnabled()) &&
+        (await duration.inputValue()) === '5' &&
+        (await cancel.isHidden()),
       'midnight restores the inline five-minute preset without starting a break'
     );
 

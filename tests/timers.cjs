@@ -1,4 +1,4 @@
-// Only Options starts breaks. The toolbar can show time left and end a break.
+// Only Options requests breaks. Both views can cancel a wait or end a break.
 module.exports = async ({
   p,
   ctx,
@@ -70,7 +70,7 @@ module.exports = async ({
   const finishCooldown = async (ended) => {
     const { site } = ended;
     const end = Date.now() - cooldown + 1300;
-    await seed({ ...ended, start: end - (ended.end - ended.start), end });
+    await seed({ site, start: end - (ended.end - ended.start), end, spent: ended.spent });
     await delay(100);
     check(await locked(site), site + ' cannot start during a partial cooldown');
     await checkIdle(site);
@@ -79,12 +79,31 @@ module.exports = async ({
   const checkToolbar = async (state) => {
     const editors = popup.locator(
       'input, select, textarea, [contenteditable="true"], [role="slider"], a[href], ' +
-        ':is(button, [role="button"]):not([data-action="stop"])'
+        ':is(button, [role="button"]):not([data-action="stop"], [data-action="cancel"])'
     );
     check((await editors.count()) === 0, 'toolbar offers no way to start a break ' + state);
   };
+  const checkWaiting = async (site, tab) => {
+    const section = tab.locator('#' + site);
+    await button(site, 'cancel', tab).waitFor({ state: 'visible' });
+    await section
+      .locator('.state')
+      .filter({ hasText: /Starts in (10|[1-9])s/i })
+      .waitFor();
+    check(await button(site, 'stop', tab).isHidden(), site + ' can only be cancelled during the wait');
+    if (tab !== popup) {
+      check(
+        (await duration(site, tab).isDisabled()) && (await unavailable(button(site, 'start', tab))),
+        site + ' cannot be edited or requested again while waiting'
+      );
+    }
+  };
   const checkActive = async (site, tab) => {
-    await button(site, 'stop', tab).waitFor({ state: 'visible' });
+    await button(site, 'stop', tab).waitFor({ state: 'visible', timeout: 15000 });
+    check(
+      await button(site, 'cancel', tab).isHidden(),
+      site + ' no longer offers cancellation after starting'
+    );
     const output = tab.locator('#' + site + ' output:visible');
     const label = tab === popup ? 'toolbar' : 'Options';
     const text = await output.first().innerText();
@@ -94,51 +113,60 @@ module.exports = async ({
       check(await tab.locator('#' + site + ' .track').isVisible(), site + ' shows progress while active');
     }
   };
-  const start = async (site, { changeDuration = false, usePreset = false, beforeConfirm } = {}) => {
-    const minutes = site === 'instagram' ? 1 : 5;
+  const request = async (site, minutes) => {
     const field = duration(site);
     const action = button(site, 'start');
     const previous = await record(site);
-    if (changeDuration) {
-      await field.fill('1');
-      await delay(1500);
-    }
-    const selectedAt = Date.now();
-    if (usePreset) await action.click();
-    else await field.fill(String(minutes));
+    if ((await field.inputValue()) !== String(minutes)) await field.fill(String(minutes));
     check(Number(await field.inputValue()) === minutes, site + ' accepts ' + minutes + ' min');
-    check(await action.isDisabled(), site + ' cannot start immediately');
-    await options.locator('#' + site + ' button[data-action="start"]:enabled').waitFor({ timeout: 15000 });
-    const trigger = usePreset
-      ? 'requesting the preset'
-      : changeDuration
-        ? 'changing minutes'
-        : 'editing minutes';
-    check(Date.now() - selectedAt >= 10000, site + ' waits ten seconds after ' + trigger);
-    const waiting = await record(site);
-    check(waiting?.end === previous?.end, site + ' still requires a click after the wait');
-    if (beforeConfirm) await beforeConfirm();
+    check(
+      (await action.isEnabled()) &&
+        /start break/i.test(await action.innerText()) &&
+        (await record(site))?.end === previous?.end,
+      site + ' needs a click to start the wait'
+    );
     const before = Date.now();
     await action.click();
-    await checkActive(site, options);
-    await checkActive(site, popup);
-    if (otherOptions) await checkActive(site, otherOptions);
-    const active = await record(site);
+    for (const tab of [options, popup, otherOptions].filter(Boolean)) await checkWaiting(site, tab);
+    const pending = await record(site);
     check(
-      active.site === site &&
-        active.start >= before &&
-        active.start <= Date.now() &&
-        active.end - active.start === minutes * minute,
-      site + ' stores its start and deadline',
-      active
+      pending.site === site &&
+        pending.requestedAt >= before &&
+        pending.requestedAt <= Date.now() &&
+        pending.start === pending.requestedAt + 10_000 &&
+        pending.end - pending.start === minutes * minute,
+      site + ' stores a ten-second wait followed by the full requested duration',
+      pending
     );
-    const midnight = new Date(active.start).setHours(0, 0, 0, 0);
+    const midnight = new Date(pending.requestedAt).setHours(0, 0, 0, 0);
     const carried = previous
       ? (previous.start >= midnight ? previous.spent : 0) +
         Math.max(0, previous.end - Math.max(previous.start, midnight))
       : 0;
-    check(active.spent === carried, site + ' carries forward only the time already used today', active);
-    return active;
+    check(pending.spent === carried, site + ' carries forward only the time already used today', pending);
+    return pending;
+  };
+  const cancel = async (site, source) => {
+    await button(site, 'cancel', source).click();
+    for (const tab of [options, popup]) {
+      await button(site, 'cancel', tab).waitFor({ state: 'hidden' });
+      const section = tab.locator('#' + site);
+      check(
+        (await section.locator('.restriction').isHidden()) &&
+          /30 min left today/.test(await section.locator('.allowance').innerText()),
+        site + ' cancellation costs no allowance or cooldown'
+      );
+    }
+    await checkIdle(site);
+  };
+  const restartedBreak = async (site, minutes) => {
+    const pending = await request(site, minutes);
+    for (const tab of [options, popup, otherOptions]) await checkActive(site, tab);
+    check(
+      Date.now() >= pending.start && (await record(site)).end === pending.end,
+      site + ' starts automatically after the wait and keeps its deadline'
+    );
+    return pending;
   };
   const stop = async (active, source) => {
     const { site } = active;
@@ -218,13 +246,15 @@ module.exports = async ({
       check(await options.locator('#' + site + ' .track').isHidden(), site + ' starts without progress');
       check(await button(site, 'stop').isHidden(), site + ' initially has no break to end');
       check(await button(site, 'stop', popup).isHidden(), site + ' toolbar starts blocked');
+      check(
+        (await button(site, 'cancel').isHidden()) && (await button(site, 'cancel', popup).isHidden()),
+        site + ' initially has no wait to cancel'
+      );
     }
 
     check(
       (await options
-        .locator(
-          '#timers input[type="checkbox"], #timers [data-action="choose"], #timers [data-action="cancel"], #start'
-        )
+        .locator('#timers input[type="checkbox"], #timers [data-action="choose"], #start')
         .count()) === 0,
       'the dashboard uses only local duration and start controls'
     );
@@ -235,13 +265,13 @@ module.exports = async ({
       (await duration('instagram').inputValue()) === '3',
       'clicking the field lets one digit replace the preset'
     );
-    check(await button('instagram', 'start').isDisabled(), 'edited minutes require a wait');
-    check(!(await record('instagram')), 'choosing minutes does not start a break');
+    check(await button('instagram', 'start').isEnabled(), 'edited minutes leave Start break enabled');
+    check(!(await record('instagram')), 'choosing minutes does not start the wait');
     await checkIdle('linkedin');
     await feeds(false, false);
     await duration('instagram').press('Escape');
     await checkIdle('instagram');
-    check(!(await record('instagram')), 'Escape cancels the pending request without granting access');
+    check(!(await record('instagram')), 'Escape undoes the edit without granting access');
     await duration('instagram').fill('3');
     await options.reload();
     for (const site of sites) await checkIdle(site);
@@ -255,35 +285,59 @@ module.exports = async ({
     await duration('linkedin').fill('2');
     await duration('linkedin').fill('0');
 
-    const instagram = await start('instagram', {
-      beforeConfirm: async () => {
-        check(
-          (await duration('linkedin').inputValue()) === '0' &&
-            (await button('linkedin', 'start').isDisabled()) &&
-            !(await record('linkedin')),
-          'selecting zero cancels the LinkedIn wait even after ten seconds'
-        );
-        await duration('linkedin').fill('2');
-        check(await button('instagram', 'start').isEnabled(), 'editing LinkedIn leaves Instagram ready');
-      },
-    });
-    await feeds(true, false);
+    await request('instagram', 1);
     check(
-      (await duration('linkedin').inputValue()) === '2' && (await button('linkedin', 'start').isDisabled()),
-      'starting Instagram preserves the pending LinkedIn selection'
+      (await duration('linkedin').inputValue()) === '0' &&
+        (await button('linkedin', 'start').isDisabled()) &&
+        !(await record('linkedin')),
+      'zero leaves LinkedIn blocked during the Instagram wait'
     );
-    check(!(await record('linkedin')), 'confirming Instagram does not start LinkedIn');
-    const linkedin = await start('linkedin', { changeDuration: true });
+    const toCancel = await request('linkedin', 2);
+    await feeds(false, false);
+    await checkToolbar('during both waits');
+    await cancel('instagram', popup);
+    await checkWaiting('linkedin', options);
+    check(
+      (await record('linkedin')).start === toCancel.start,
+      'cancelling Instagram leaves LinkedIn waiting'
+    );
+    await cancel('linkedin', options);
+    await feeds(false, false);
+
+    // Stagger the two requests so each feed must open on its own schedule.
+    await duration('linkedin').fill('2');
+    const instagram = await request('instagram', 1);
+    check(
+      (await duration('linkedin').inputValue()) === '2' && (await button('linkedin', 'start').isEnabled()),
+      'requesting Instagram preserves the unsubmitted LinkedIn selection'
+    );
+    await delay(2500);
+    await feeds(false, false);
+    const linkedin = await request('linkedin', 5);
+    await options.reload();
+    for (const site of sites) {
+      await checkWaiting(site, options);
+      for (const tab of [options, popup]) {
+        check(
+          /30 min left today/.test(await tab.locator('#' + site + ' .allowance').innerText()),
+          site + ' charges no time during the wait'
+        );
+      }
+    }
+    await popup.close();
+    await options.close();
+    await delay(Math.max(0, instagram.start - Date.now() - 800));
+    await feeds(false, false);
+    await feeds(true, false);
+    check(Date.now() >= instagram.start, 'Instagram opens only after the wait with both views closed');
     await feeds(true, true);
-    await checkToolbar('during active breaks');
+    check(Date.now() >= linkedin.start, 'LinkedIn opens automatically after its own wait');
     await linkedIn.goto('https://www.linkedin.com/feed/network/');
     await linkedIn.evaluate(() => {
       document.body.innerHTML =
         '<main><div role="list" data-testid="NetworkFeedListCollection"><div id="liCard">Post</div></div></main>';
     });
     await feeds(true, true);
-    await popup.close();
-    await options.close();
     await reel.goto(permalink);
     options = await openPage(optionsURL);
     otherOptions = await openPage(optionsURL);
@@ -291,6 +345,7 @@ module.exports = async ({
     for (const tab of [options, otherOptions, popup]) {
       for (const site of sites) await checkActive(site, tab);
     }
+    await checkToolbar('during active breaks');
     check((await record('instagram')).end === instagram.end, 'reopening keeps the Instagram deadline');
     check((await record('linkedin')).end === linkedin.end, 'reopening keeps the LinkedIn deadline');
     check(
@@ -312,12 +367,12 @@ module.exports = async ({
       (await duration('instagram').inputValue()) === '5' && (await button('instagram', 'start').isEnabled()),
       'unsaved duration stays local to one Options tab'
     );
-    const restarted = await start('instagram');
+    const restarted = await restartedBreak('instagram', 1);
     const ended = await stop(linkedin, options);
     await feeds(true, false);
     check((await record('instagram')).end === restarted.end, 'Options stop preserves the Instagram deadline');
     await finishCooldown(ended);
-    const linkedinAgain = await start('linkedin', { usePreset: true });
+    const linkedinAgain = await restartedBreak('linkedin', 5);
     await feeds(true, true);
 
     // Move both real breaks near their deadlines. No extension UI is open at expiry.
@@ -326,7 +381,8 @@ module.exports = async ({
     await otherOptions.close();
     const end = Date.now() + 1800;
     const records = [restarted, linkedinAgain].map((active) => ({
-      ...active,
+      site: active.site,
+      spent: active.spent,
       start: end - (active.end - active.start),
       end,
     }));
@@ -385,6 +441,14 @@ module.exports = async ({
     for (const site of sites) {
       check(await button(site, 'stop').isHidden(), site + ' ignores overlong or over-budget breaks');
     }
+    const future = Date.now() + 8000;
+    await seed({ site: 'instagram', start: future, end: future + minute, spent: 0 });
+    await options.reload();
+    await delay(80);
+    check(
+      (await button('instagram', 'cancel').isHidden()) && (await button('instagram', 'stop').isHidden()),
+      'future start without a request timestamp grants no pending or active break'
+    );
     await options.evaluate(() => chrome.storage.local.set({ linkedinBreak: 'invalid' }));
     await delay(80);
     check(await button('linkedin', 'stop').isHidden(), 'invalid storage grants no break');

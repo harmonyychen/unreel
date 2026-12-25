@@ -7,12 +7,12 @@ Unreel is a lightweight Chrome extension that blocks Instagram Reels and LinkedI
 Instagram and LinkedIn each get **30 minutes per day**. Each break lasts up to **5 minutes**. When it ends, that site stays blocked for **30 minutes** before you can request another break.
 
 1. Right-click Unreel in the Chrome toolbar and choose **Options**. If the icon is unpinned, open **Extensions**, then use the three-dot menu next to Unreel.
-2. Each site's card shows the time left today. Enter 1–5 minutes in the field beside **Start break** to begin the 10-second wait. To use the prefilled duration, click **Start break**. Editing the number restarts the wait for that site only.
-3. Click **Start now** on that card when the countdown finishes. Until you confirm, the feed stays blocked. To cancel, press Escape in the duration field or enter zero. You can have breaks running on both sites at once.
+2. Enter 1–5 minutes on either card or keep the prefilled duration. Click **Start break** once to begin a 10-second countdown. Editing the number alone leaves the feed blocked.
+3. The break starts automatically when the countdown ends, even if you close Options. The countdown does not use your daily allowance. Click **Cancel** before it ends to keep the feed blocked and skip the cooldown. You can run both sites’ timers independently.
 
 **Settings** lets you choose each site's default duration. Both fields initially show 5 minutes. Turn off **Prefill this duration** to start at zero instead. Unreel caps each break at the time remaining for that site today. Saving settings never starts a break or resets your daily balance.
 
-Click the toolbar icon to see your daily balances, timers and cooldowns. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
+Click the toolbar icon to see your daily balances, timers and cooldowns. You can also cancel a countdown from the toolbar. **End break** blocks that site immediately, saves unused time and starts its full cooldown. The toolbar has no controls for starting or extending breaks.
 
 Breaks and cooldowns apply across tabs in the same Chrome profile. Time keeps passing even if you leave the site or close Chrome. At local midnight the daily allowance resets. A cooldown continues across midnight, and a break spanning midnight charges each day only for its portion.
 
@@ -39,7 +39,7 @@ Unreel hides the scrolling posts on both Home tabs, **For you** and **Network**.
 
 The [LinkedIn script](extension/linkedin.js) switches [feed styles](extension/linkedin.css) on and off as you navigate. The [Instagram script](extension/unreel.js) checks URLs and page elements to recognize Reels. Both scripts pause hidden videos.
 
-Unreel uses Chrome's storage permission to save [the last break and prior daily usage](extension/timers.js) for each site and your break defaults in the local browser profile. It makes no network requests of its own and has no analytics or background worker.
+Unreel uses Chrome's storage permission to save [the scheduled start, end and prior daily usage](extension/timers.js) for each site and your break defaults in the local browser profile. It makes no network requests of its own and has no analytics or background worker.
 
 Inter is bundled locally under the [SIL Open Font License](extension/fonts/OFL.txt).
 
@@ -53,4 +53,4 @@ npx playwright install chromium
 npm test
 ```
 
-Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. Tests cover saved defaults, the 10-second wait, independent starts, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. No account is needed.
+Playwright loads the extension in a temporary browser profile and serves simulated Instagram and LinkedIn pages locally. Tests cover saved defaults, the 10-second countdown, cancellation, automatic starts with Options closed, cross-tab timers, expiry, cooldowns, daily limits, navigation, playback, dynamic posts, LinkedIn's post composer, and shared Reels in both Instagram chat layouts. A simulated clock tests a full day of breaks and the midnight reset. No account is needed.

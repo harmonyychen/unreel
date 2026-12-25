@@ -13,7 +13,7 @@
 <body>
   <h1 class="brand"><span><img src="icons/unreel-mark.svg" alt=""></span>Unreel</h1>
   <main class="cards"></main>
-  <p id="error" role="alert" hidden>Couldn’t end the break. Try again.</p>
+  <p id="error" role="alert" hidden>Couldn’t save the change. Try again.</p>
   <footer>To start a break, right-click Unreel and choose <strong>Options</strong>.</footer>
   <template id="status">
     <section>
@@ -23,6 +23,7 @@
       </div>
       <span class="allowance"></span>
       <output aria-live="off" hidden></output>
+      <button data-action="cancel" hidden>Cancel</button>
       <button data-action="stop" hidden>End break</button>
       <div class="restriction" hidden></div>
     </section>
